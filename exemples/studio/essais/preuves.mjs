@@ -1,0 +1,372 @@
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { randomBytes } from 'node:crypto'
+import { setTimeout as attendre } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
+import { test as playwright } from '@playwright/test'
+import Ajv2020 from 'ajv/dist/2020.js'
+import addFormats from 'ajv-formats'
+import { parse } from 'yaml'
+import pg from 'pg'
+import { banc, donnees, etat, service } from './banc.mjs'
+
+const contrat = parse(readFileSync(new URL('../contrat-prevu.yaml', import.meta.url), 'utf8'))
+const ajv = addFormats(new Ajv2020())
+const base = 'https://studio-lucioles.example/contrat'
+const reference = ref => ref.replace('#/components/schemas/', '#/$defs/')
+const definitions = JSON.stringify(contrat.components.schemas, (cle, valeur) =>
+  cle === '$ref' ? reference(valeur) : valeur)
+ajv.addSchema({ $defs: JSON.parse(definitions) }, base)
+const validateurs = new Map()
+const pool = new pg.Pool({ connectionTimeoutMillis: 3000, statement_timeout: 8000, lock_timeout: 6500,
+  application_name: 'studio-essais', idleTimeoutMillis: 1000 })
+const fictif = 'studio-jeton-inconnu'
+const personnes = Object.fromEntries(donnees.personnes.map(p => [p.identifiant, p]))
+const interne = /\b(?:SQLSTATE|stack\s*trace|traceback|check_violation|select\s+.+\s+from|insert\s+into|delete\s+from|update\s+\S+\s+set)\b|(?:\bat\s+[^\n]+:\d+:\d+|\b[A-Z]:\\|\/(?:Users|home|var|tmp|app|srv|opt|etc)\/|\.[a-z]{1,8}:\d+)/i
+
+function exige(ok, message, categorie = 'ATTENTE MANQUÉE') {
+  if (!ok) throw new Error(`${categorie} · ${message}`)
+}
+function egal(obtenu, attendu, message, categorie) {
+  exige(isDeepStrictEqual(obtenu, attendu), message, categorie)
+}
+const panne = (ok, message) => exige(ok, message, 'PANNE DU BANC')
+function verifierEnsemble(...verifications) {
+  const erreurs = []
+  for (const verification of verifications) {
+    try { verification() } catch (e) { erreurs.push(e) }
+  }
+  if (erreurs.length === 1) throw erreurs[0]
+  if (erreurs.length) throw new AggregateError(erreurs, erreurs.map(e => e.message).join('\n'))
+}
+
+export const test = playwright.extend({
+  proche: [false, { option: true }],
+  studio: async ({ proche }, utiliser) => {
+    const description = etat()
+    const jetons = new Set([fictif])
+    const avant = (await banc('preparer', ...(proche ? ['--proche'] : []))) ?? {}
+    const t = Date.parse(avant.instant)
+    panne(Number.isFinite(t) && Math.abs(Date.now() - t) < 10000, 'instant de préparation')
+    for (const c of donnees.creneaux) {
+      const minutes = proche && c.creneau.endsWith('-proche') ? donnees.debutProcheMinutes : c.debut
+      panne(avant.debuts?.[c.creneau]?.endsWith('Z') &&
+        Date.parse(avant.debuts[c.creneau]) === t + 60000 * minutes, `début préparé de ${c.creneau}`)
+    }
+    const studio = new Studio(description, avant.debuts, jetons)
+    egal(await studio.base(), { reservations: [], traces: [] }, 'préparation de la base', 'PANNE DU BANC')
+    await utiliser(studio)
+  },
+})
+
+export const entree = nom => ({ identifiant: nom, mot_de_passe: personnes[nom].mot_de_passe })
+export const faux = identifiant => ({ identifiant, mot_de_passe: 'FAUX' })
+export const confirmation = creneau => ({ creneau, etat: 'réservé par moi' })
+export const requete = {
+  entrer: corps => demande('POST', '/sessions', corps),
+  lister: (jeton, suffixe = '') => demande('GET', '/creneaux' + suffixe, undefined, jeton),
+  reserver: (jeton, creneau = 'nord-proche') => demande('POST', '/reservations', { creneau }, jeton),
+  corpsReservation: (jeton, corps) => demande('POST', '/reservations', corps, jeton),
+  sortir: jeton => demande('DELETE', '/sessions', undefined, jeton),
+}
+export { attendre, banc, donnees, etat, fictif, service, exige, egal, panne }
+
+function demande(methode, chemin, corps, jeton) {
+  const headers = { accept: 'application/json, application/problem+json', connection: 'close' }
+  if (jeton !== undefined) headers.authorization = 'Bearer ' + jeton
+  if (corps !== undefined) headers['content-type'] = 'application/json'
+  return { methode, chemin, headers, body: typeof corps === 'string' ? corps : JSON.stringify(corps) }
+}
+
+async function appel(adresse, { methode, chemin, headers, body }) {
+  const r = await fetch(adresse + chemin, {
+    method: methode, headers, body, redirect: 'manual', signal: AbortSignal.timeout(11000),
+  })
+  const octets = Buffer.from(await r.arrayBuffer())
+  return { statut: r.status, headers: r.headers, octets, texte: octets.toString('utf8') }
+}
+
+function verifier(reponse, demande, statuts, media, categorie) {
+  exige([statuts].flat().includes(reponse.statut), `HTTP ${reponse.statut}, attendu ${statuts}`, categorie)
+  if (reponse.statut === 204) {
+    exige(reponse.octets.length === 0 && !reponse.headers.has('content-length') &&
+      !reponse.headers.has('transfer-encoding'), '204 vide', categorie)
+    return
+  }
+  exige(reponse.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === media, `type ${media}`, categorie)
+  const chemin = demande.chemin.split('?')[0]
+  const cle = [chemin, demande.methode.toLowerCase(), reponse.statut, media].join(' ')
+  if (!validateurs.has(cle)) {
+    let schema = contrat.paths[chemin]?.[demande.methode.toLowerCase()]?.responses[reponse.statut]
+    if (schema?.$ref) schema = schema.$ref.slice(2).split('/').reduce((objet, segment) => objet[segment], contrat)
+    schema = schema?.content?.[media]?.schema
+    panne(schema, `schéma absent du contrat pour ${cle}`)
+    try {
+      validateurs.set(cle, ajv.compile(schema.$ref ? { $ref: base + reference(schema.$ref) } : schema))
+    } catch (e) { panne(false, 'schéma du contrat · ' + e.message) }
+  }
+  let corps
+  try { corps = JSON.parse(reponse.texte) } catch { exige(false, 'corps JSON illisible', categorie) }
+  const valider = validateurs.get(cle)
+  exige(valider(corps), `contrat prévu · ${ajv.errorsText(valider.errors)}`, categorie)
+  return corps
+}
+
+function contient(texte, valeur) {
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${RegExp.escape(valeur)}(?![\\p{L}\\p{N}_])`, 'iu').test(texte)
+}
+
+class Studio {
+  constructor(description, debuts, jetons) {
+    Object.assign(this, { description, debuts, jetons })
+  }
+  async base() {
+    const connexion = await pool.connect().catch(e => { throw new Error('PANNE DU BANC · PostgreSQL · ' + e.message) })
+    try {
+      await connexion.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+      const lire = async (cle, lien) => (await connexion.query(
+        `SELECT id::text, client, creneau, personne, date::text ${lien}
+         FROM (${this.description.lectures[cle].trim().replace(/;$/, '')}) lecture
+         ORDER BY client, id::text`
+      )).rows
+      return { reservations: await lire('reservations', ''), traces: await lire('traces', ', reservation::text') }
+    } catch (e) {
+      throw new Error('PANNE DU BANC · lectures PostgreSQL · ' + e.message)
+    } finally {
+      try { await connexion.query('ROLLBACK') } finally { connexion.release() }
+    }
+  }
+  discret(reponse, valeurs, corps = reponse.texte, categorie) {
+    const parcourir = valeur => {
+      if (!valeur || typeof valeur !== 'object') return [String(valeur)]
+      return Object.entries(valeur).flatMap(([cle, enfant]) => [cle, ...parcourir(enfant)])
+    }
+    for (const zone of [parcourir(corps), [...reponse.headers].flat()]) {
+      for (const valeur of zone) {
+        let texte = valeur
+        try { texte += ' ' + decodeURIComponent(valeur) } catch { /* Valeur non encodée. */ }
+        exige(!interne.test(texte) && !valeurs.some(v => contient(texte, v)) &&
+          ![...this.jetons].some(j => contient(texte, j)), 'donnée privée ou interne dans le corps ou les en-têtes', categorie)
+      }
+    }
+  }
+  prive() {
+    return donnees.personnes.flatMap(p => [p.identifiant, p.mot_de_passe])
+  }
+  refusEmis(reponse, appel, statut, type) {
+    const categorie = 'REFUS MANQUÉ'
+    let corps
+    verifierEnsemble(
+      () => { corps = this.probleme(reponse, appel, statut, type, categorie) },
+      () => this.discret(reponse, [
+        ...this.prive(), ...donnees.clients, ...donnees.creneaux.map(c => c.creneau),
+        ...Object.values(this.description.tables).map(nom => nom.split('.').at(-1).replaceAll('"', '')),
+      ], corps ?? reponse.texte, categorie),
+    )
+  }
+  probleme(reponse, appel, statut, type, categorie) {
+    const corps = verifier(reponse, appel, statut, 'application/problem+json', categorie)
+    egal(corps.type, 'urn:studio:' + type, 'type du problème', categorie)
+    egal(corps.status, reponse.statut, 'status du problème', categorie)
+    if (reponse.statut === 401) {
+      exige(/^Bearer(?:\s|$)/i.test(reponse.headers.get('www-authenticate') ?? ''), 'WWW-Authenticate Bearer', categorie)
+    }
+    if (reponse.statut === 429) echeance(reponse)
+    return corps
+  }
+  async envoyer(demande, voie = 0) {
+    try { return await appel(this.description.adresses[voie], demande) } catch (e) {
+      throw new Error('PANNE DU BANC · transport HTTP · ' + e.message)
+    }
+  }
+  async refus(demande, statut, type) {
+    const avant = await this.base()
+    const reponse = await this.envoyer(demande)
+    const apres = await this.base()
+    verifierEnsemble(
+      () => this.refusEmis(reponse, demande, statut, type),
+      () => egal(apres, avant, 'écriture malgré le refus dans la base des deux clients', 'REFUS MANQUÉ'),
+    )
+    return reponse
+  }
+  async sansEcriture(demande, attendu, statut = 200) {
+    const avant = await this.base()
+    const reponse = await this.envoyer(demande)
+    egal(await this.base(), avant, 'réservations et traces inchangées dans les deux clients')
+    egal(verifier(reponse, demande, statut, 'application/json'), attendu, 'corps de succès exact')
+    this.discret(reponse, [...this.prive(), ...donnees.clients], null)
+    return reponse
+  }
+  async entrer(nom) {
+    const demande = requete.entrer(entree(nom))
+    const avant = await this.base()
+    const reponse = await this.envoyer(demande)
+    const corps = verifier(reponse, demande, 200, 'application/json')
+    const droits = donnees.droits[personnes[nom].profil]
+    egal(corps, { jeton: corps.jeton, personne: { identifiant: nom },
+      menu: [{ titre: 'Studio', chemin: '/studio', actions: droits.actions }], chemins: droits.chemins },
+    'session, menu, chemins et actions')
+    exige(corps.jeton.trim() && !this.jetons.has(corps.jeton), 'jeton neuf, opaque et non vide')
+    this.jetons.add(corps.jeton)
+    this.discret(reponse, [...this.prive(), ...donnees.clients], null)
+    egal(await this.base(), avant, 'une connexion laisse les réservations et traces intactes')
+    return corps.jeton
+  }
+  async lister(jeton, vue = 'Libre', suffixe = '') {
+    const noms = vue === 'Sud' ? ['sud-proche'] : ['nord-proche', 'nord-suivant']
+    const attendus = vue === 'Vide' ? [] : noms.map((creneau, i) => ({
+      creneau, debut: this.debuts[creneau],
+      etat: (i === 0 && { Moi: 'réservé par moi', Autre: 'réservé' }[vue]) || 'libre',
+    }))
+    const reponse = await this.sansEcriture(requete.lister(jeton, suffixe), attendus)
+    this.discret(reponse, [...this.prive(), vue === 'Sud' || vue === 'Vide' ? 'nord' : 'sud'], attendus)
+  }
+  async reserver(nom, jeton, creneau = 'nord-proche') {
+    const demande = requete.reserver(jeton, creneau)
+    const avant = await this.base()
+    const debut = Date.now()
+    const reponse = await this.envoyer(demande)
+    this.confirmer(reponse, demande, creneau)
+    await this.ajout(avant, nom, creneau, debut)
+  }
+  confirmer(reponse, demande, creneau = 'nord-proche') {
+    egal(verifier(reponse, demande, 200, 'application/json'), confirmation(creneau), 'confirmation exacte')
+    this.discret(reponse, [...this.prive(), creneau.startsWith('nord-') ? 'sud' : 'nord'])
+  }
+  async ajout(avant, personne, creneau, debut) {
+    const apres = await this.base()
+    const client = personnes[personne].client
+    for (const [cle, lignes] of Object.entries(apres)) {
+      const nouvelles = lignes.filter(r => !avant[cle].some(a => a.id === r.id && a.client === r.client))
+      egal(nouvelles.length, 1, `une seule nouvelle ligne · ${cle}`)
+      egal(lignes.filter(r => r !== nouvelles[0]), avant[cle], `lignes antérieures intactes · ${cle}`)
+      const ligne = nouvelles[0]
+      egal({ client: ligne.client, personne: ligne.personne, creneau: ligne.creneau },
+        { client, personne, creneau }, `client, personne et créneau · ${cle}`)
+      const date = Date.parse(ligne.date)
+      exige(ligne.id && date >= debut - 1000 && date <= Date.now() + 1000, `identité et date de réussite · ${cle}`)
+    }
+    const reservation = apres.reservations.find(r => r.client === client && r.creneau === creneau)
+    const trace = apres.traces.find(r => r.client === client && r.creneau === creneau)
+    egal([trace.reservation, trace.date], [reservation.id, reservation.date], 'trace liée et datée comme la réservation')
+  }
+  async apresDebut(creneau) {
+    await jusqua(Date.parse(this.debuts[creneau]), 60000)
+  }
+  async concurrence(demandes, envoyer = (d, i) => this.envoyer(d, i)) {
+    const controle = await pool.connect()
+    let appels
+    try {
+      const table = await relation(controle, this.description.tables.reservations)
+      const [{ pid }] = (await controle.query('SELECT pg_backend_pid() AS pid')).rows
+      await controle.query('BEGIN')
+      await controle.query(`LOCK TABLE ${table} IN SHARE MODE`)
+      appels = Promise.allSettled(demandes.map(envoyer))
+      const borne = performance.now() + 5000
+      let pids = []
+      while (pids.length < 2 && performance.now() < borne) {
+        pids = (await pool.query(`
+          WITH RECURSIVE bloques(pid) AS (
+            VALUES ($1::integer)
+            UNION
+            SELECT a.pid FROM pg_stat_activity a JOIN bloques b ON b.pid = ANY(pg_blocking_pids(a.pid))
+            WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
+          )
+          SELECT pid FROM bloques WHERE pid <> $1 ORDER BY pid`, [pid])).rows
+        if (pids.length < 2) await attendre(25)
+      }
+      exige(pids.length === 2, `deux attentes du même verrou requises, ${pids.length} observée(s)`)
+      test.info().annotations.push({ type: 'verrous', description: `contrôle ${pid}, clients ${pids.map(p => p.pid).join(', ')}` })
+    } finally {
+      try { await controle.query('ROLLBACK') } finally {
+        controle.release()
+        await appels
+      }
+    }
+    return (await appels).map(r => {
+      if (r.status === 'rejected') throw r.reason
+      return r.value
+    })
+  }
+  async casserTrace(jouer) {
+    const trace = await relation(pool, this.description.tables.traces)
+    const nom = 'preuve_' + randomBytes(6).toString('hex')
+    const lectures = this.description.lectures.reservations.trim().replace(/;$/, '')
+    await pool.query(`CREATE SCHEMA ${nom};
+      CREATE SEQUENCE ${nom}.passage;
+      CREATE FUNCTION ${nom}.noter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
+        BEGIN
+          IF EXISTS (SELECT 1 FROM (${lectures}) lectures) THEN
+            PERFORM nextval('${nom}.passage');
+          END IF;
+          RETURN NEW;
+        END $$;
+      CREATE TRIGGER ${nom} BEFORE INSERT ON ${trace} FOR EACH ROW EXECUTE FUNCTION ${nom}.noter();
+      ALTER TABLE ${trace} ADD CONSTRAINT ${nom} CHECK (false) NOT VALID`)
+    try {
+      await jouer()
+      const [marque] = (await pool.query(`SELECT last_value, is_called FROM ${nom}.passage`)).rows
+      exige(marque.is_called && marque.last_value === '1', 'une tentative de trace après la réservation, sous contrainte CHECK (false)')
+      test.info().annotations.push({ type: 'trace', description: 'insertion tentée avec la réservation présente' })
+    } finally {
+      await pool.query(`ALTER TABLE ${trace} DROP CONSTRAINT ${nom}; DROP TRIGGER ${nom} ON ${trace}; DROP SCHEMA ${nom} CASCADE`)
+    }
+  }
+}
+
+async function relation(connexion, nom) {
+  const [ligne] = (await connexion.query(`
+    SELECT format('%I.%I', n.nspname, c.relname) AS nom FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = to_regclass($1)`, [nom])).rows
+  panne(ligne, 'table du banc introuvable')
+  return ligne.nom
+}
+
+export function echeance(reponse) {
+  const valeur = reponse.headers.get('retry-after')
+  const date = /^\d+$/.test(valeur ?? '') ? Date.now() + Number(valeur) * 1000 : Date.parse(valeur)
+  exige(Number.isFinite(date) && date >= Date.now() - 1000 && date <= Date.now() + 65000,
+    'Retry-After valide et borné', 'REFUS MANQUÉ')
+  return date
+}
+
+export async function jusqua(date, maximum) {
+  const delai = date - Date.now() + 120
+  panne(Number.isFinite(delai) && delai <= maximum, 'attente hors borne')
+  await attendre(Math.max(0, delai))
+}
+
+// Le relais lit les octets émis, puis coupe le transport du client sur les 200.
+export async function perdre(studio, scenario) {
+  const captures = new Map()
+  const relais = createServer(async (req, res) => {
+    const voie = Number(req.url.split('/')[1])
+    try {
+      const morceaux = []
+      for await (const morceau of req) morceaux.push(morceau)
+      const reponse = await studio.envoyer(demande(req.method, '/reservations',
+        Buffer.concat(morceaux).toString(), req.headers.authorization?.slice(7)), voie)
+      captures.set(voie, reponse)
+      if (reponse.statut === 200) res.destroy()
+      else res.writeHead(reponse.statut, Object.fromEntries(reponse.headers)).end(reponse.octets)
+    } catch (e) {
+      captures.set(voie, e)
+      res.destroy()
+    }
+  })
+  relais.listen(Number(process.env.STUDIO_PORT_RELAIS ?? 8129), '127.0.0.1')
+  await once(relais, 'listening').catch(e => panne(false, 'relais HTTP · ' + e.message))
+  try {
+    return await scenario(async (d, voie = 0) => {
+      const reponse = await appel(`http://127.0.0.1:${relais.address().port}/${voie}`, d).catch(() => null)
+      const emis = captures.get(voie)
+      if (emis instanceof Error) throw emis
+      panne(emis && (emis.statut === 200 ? reponse === null : reponse?.octets.equals(emis.octets)), 'interception HTTP incomplète')
+      return emis
+    })
+  } finally {
+    relais.closeAllConnections()
+    await new Promise(resolve => relais.close(resolve))
+  }
+}
