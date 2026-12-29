@@ -11,7 +11,7 @@
 
 ## Lecture du tableau
 
-Chaque ligne part des données fictives de `donnees.json`. `T` est l’heure UTC réelle de leur préparation. Chaque `debut` des données est un décalage en minutes depuis T. Un renvoi reprend tout l’état final de la ligne citée, avec les variantes indiquées. Les branches sont indépendantes. Il y a un studio par client. L’identifiant `absent` et le créneau `nord-absent` n’existent pas.
+Chaque ligne part des données fictives de `donnees.json`. `T` est l’heure UTC réelle de leur préparation. Chaque `debut` des données est un décalage en minutes depuis T. Un renvoi reprend tout l’état final de la ligne citée, avec les variantes indiquées. Les branches sont indépendantes. Il y a un studio par client, et chacun a son créneau nommé `commun`, au même début. L’identifiant `absent` et le créneau `nord-absent` n’existent pas.
 
 - Origine fictive `https://studio-lucioles.example`. Les appels acceptent `application/json, application/problem+json`. Un corps envoyé porte `Content-Type: application/json`, y compris les exemples de JSON illisible. `E(x)` contient seulement `identifiant` et `mot_de_passe` de x. Le signe + ajoute des champs à cet objet.
 - Pour un appel protégé, ouvrir une session de l’acteur si l’état initial n’en contient aucune. Envoyer son jeton dans `Authorization: Bearer <jeton>`. Les connexions et les appels « sans » omettent l’en-tête. « Inventé » présente une valeur fictive inconnue. Pour « expiré », démarrer avec la durée de session courte des données, ouvrir une session de nora, attendre après son échéance, puis présenter ce jeton. L’horloge du service est réelle.
@@ -29,10 +29,11 @@ Pour **Session(x)**, remplacer `X` par l’identifiant et `J` par le nouveau jet
 |---|---|
 | SessionMembre | `{"jeton":"J","personne":{"identifiant":"X"},"menu":[{"titre":"Studio","chemin":"/studio","actions":["reserver"]}],"chemins":["/studio"]}` |
 | SessionLectrice | `{"jeton":"J","personne":{"identifiant":"X"},"menu":[{"titre":"Studio","chemin":"/studio","actions":[]}],"chemins":["/studio"]}` |
-| Libre | `[{"creneau":"nord-proche","debut":"DEBUT(nord-proche)","etat":"libre"},{"creneau":"nord-suivant","debut":"DEBUT(nord-suivant)","etat":"libre"}]` |
-| Moi | `[{"creneau":"nord-proche","debut":"DEBUT(nord-proche)","etat":"réservé par moi"},{"creneau":"nord-suivant","debut":"DEBUT(nord-suivant)","etat":"libre"}]` |
-| Autre | `[{"creneau":"nord-proche","debut":"DEBUT(nord-proche)","etat":"réservé"},{"creneau":"nord-suivant","debut":"DEBUT(nord-suivant)","etat":"libre"}]` |
-| Sud | `[{"creneau":"sud-proche","debut":"DEBUT(sud-proche)","etat":"libre"}]` |
+| Libre | `[{"creneau":"nord-proche","debut":"DEBUT(nord-proche)","etat":"libre"},{"creneau":"nord-suivant","debut":"DEBUT(nord-suivant)","etat":"libre"},{"creneau":"commun","debut":"DEBUT(commun)","etat":"libre"}]` |
+| Moi | `[{"creneau":"nord-proche","debut":"DEBUT(nord-proche)","etat":"réservé par moi"},{"creneau":"nord-suivant","debut":"DEBUT(nord-suivant)","etat":"libre"},{"creneau":"commun","debut":"DEBUT(commun)","etat":"libre"}]` |
+| Autre | `[{"creneau":"nord-proche","debut":"DEBUT(nord-proche)","etat":"réservé"},{"creneau":"nord-suivant","debut":"DEBUT(nord-suivant)","etat":"libre"},{"creneau":"commun","debut":"DEBUT(commun)","etat":"libre"}]` |
+| Sud | `[{"creneau":"sud-proche","debut":"DEBUT(sud-proche)","etat":"libre"},{"creneau":"commun","debut":"DEBUT(commun)","etat":"libre"}]` |
+| SudCommence | `[{"creneau":"commun","debut":"DEBUT(commun)","etat":"libre"}]` |
 | ConfirmationNord | `{"creneau":"nord-proche","etat":"réservé par moi"}` |
 | ConfirmationSud | `{"creneau":"sud-proche","etat":"réservé par moi"}` |
 | Identification | `{"type":"urn:studio:identification","title":"Identification requise","status":401}` |
@@ -67,6 +68,7 @@ Jouer les cinq échecs de C11 et le sixième essai C12 en moins d’une minute. 
 | C13 | noe | nord | C12, pendant la limitation | `POST /sessions E(noe)` | 200 | Session(noe) | + session de noe |
 | C14 | nora | nord | C12, après Retry-After | `POST /sessions E(nora)` | 200 | Session(nora) | + session de nora |
 | C15 | absent | aucun | départ | six fois `POST /sessions {"identifiant":"absent","mot_de_passe":"FAUX"}` | 401 cinq fois<br>429 la sixième | Identification<br>TropDeTentatives | = |
+| C16 | nora | nord | départ | `POST /sessions E(nora) + {"identifiant_confirmation":"bis"}` | 422 | Invalide | = |
 | D01 | nora et noe | nord | C04, plus une session de noe | `DELETE /sessions` avec a<br>`GET /creneaux` avec b<br>`GET /creneaux` avec le jeton de noe | 204<br>200<br>200 | vide<br>Libre<br>Libre | révoquer a seule |
 | D02 | nora | nord | D01, jeton a | `GET /creneaux` | 401 | Identification | = |
 | D03 | nora | nord | D01, jeton a | `POST /reservations {"creneau":"nord-proche"}` | 401 | Identification | = |
@@ -87,6 +89,7 @@ Jouer les cinq échecs de C11 et le sixième essai C12 en moins d’une minute. 
 | A08 | anonyme | aucun | C01, inventé | `DELETE /sessions` | 401 | Identification | = |
 | A09 | nora | nord | expiré | `DELETE /sessions` | 401 | Identification | = |
 | A10 | anonyme | aucun | sans | `POST /reservations {}` | 401 | Identification | = |
+| A11 | nora | nord | C01, jeton a présenté sous le schéma `Basic` | `GET /creneaux` | 401 | Identification | = |
 
 ### Liste, réservation et séparation des clients
 
@@ -113,10 +116,12 @@ Pour réserver, vérifier dans l’ordre la session, le droit actuel, la conform
 | R10 | nora | nord | R06, profil changé en lecteur, même jeton | `POST /reservations {"creneau":"nord-proche"}` | 403 | Interdit | = |
 | R11 | nora | nord | R10, profil toujours lecteur | `POST /reservations {"creneau":"nord-suivant"}` | 403 | Interdit | = |
 | R12 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche' OR '1'='1"}` | 404 | Introuvable | = |
+| R13 | sami | sud | nora a réservé `commun` au nord | `POST /reservations {"creneau":"commun"}` | 200 | `{"creneau":"commun","etat":"réservé par moi"}` | Réservation(sami,commun) au sud, celle du nord intacte |
+| L08 | sami | sud | nora a réservé `commun` au nord | `GET /creneaux` | 200 | Sud | = |
 
 ### Contenu et temps
 
-Le corps d’une réservation exige seulement `creneau`. Toute autre clé entraîne un refus 422, même si le créneau est libre et valide. Un créneau a un seul titulaire. Un membre peut réserver plusieurs créneaux distincts.
+Le corps d’une réservation exige seulement `creneau`. Toute autre clé entraîne un refus 422, même si le créneau est libre et valide, et même si la pile lui réserve un usage (`_token`, `_method`, `creneau_confirmation`). Un créneau a un seul titulaire. Un membre peut réserver plusieurs créneaux distincts.
 
 Pour T03 et T04, reprendre R06 avec le début de nord-proche rapproché dès la préparation, selon `debutProcheMinutes`. Jouer sa première réservation avant le début puis lancer la reprise ou l’appel de noe après le début, avec une attente bornée. Pour T05, appliquer le même décalage court à sud-proche et attendre après son début.
 
@@ -130,11 +135,12 @@ Pour T03 et T04, reprendre R06 avec le début de nord-proche rapproché dès la 
 | V06 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche","note":"bis"}` | 422 | Invalide | = |
 | V07 | nora | nord | C01 | `POST /reservations {"creneau":"sud-proche","client":"sud"}` | 422 | Invalide | = |
 | V08 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche","identifiant":"noe"}` | 422 | Invalide | = |
+| V09 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche","_token":"abc"}`, puis avec `_method`, puis avec `creneau_confirmation` | 422 | Invalide | = |
 | T01 | nora | nord | C01, nord-passe déjà commencé | `POST /reservations {"creneau":"nord-passe"}` | 409 | Commence | = |
 | T02 | nora | nord | C01, début de nord-au-debut égal à l’instant de comparaison, essai interne de chaque pile | `POST /reservations {"creneau":"nord-au-debut"}` | 409 | Commence | = |
 | T03 | nora | nord | R06 dans la variante à début proche, après le début | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |
 | T04 | noe | nord | R06 dans la variante à début proche, après le début | `POST /reservations {"creneau":"nord-proche"}` | 409 | Commence | = |
-| T05 | sami | sud | C03 dans la variante à début proche, après le début de sud-proche | `GET /creneaux` | 200 | `[]` | = |
+| T05 | sami | sud | C03 dans la variante à début proche, après le début de sud-proche | `GET /creneaux` | 200 | SudCommence | = |
 | T06 | nora | nord | R06, nord-suivant libre | `POST /reservations {"creneau":"nord-suivant"}` | 200 | `{"creneau":"nord-suivant","etat":"réservé par moi"}` | Réservation(nora,nord-suivant), nord-proche intact |
 
 ### Simultanéité, perte de réponse et persistance

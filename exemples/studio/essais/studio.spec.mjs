@@ -90,6 +90,8 @@ test('C15 Limiter également les tentatives sur un identifiant absent', async ({
   await studio.refus(entrer(faux('absent')), 429, 'trop-de-tentatives')
   panne(Date.now() - debut < 60000, 'les six échecs doivent tenir en une minute')
 })
+test('C16 Refuser un champ de confirmation ajouté à la connexion', ({ studio }) =>
+  studio.refus(entrer({ ...entree('nora'), identifiant_confirmation: 'bis' }), 422, 'invalide'))
 test('D01 Révoquer uniquement le jeton a, garder b et la session de Noe', async ({ studio }) => {
   const { a, b, noe } = await deconnexion(studio)
   await studio.refus(lister(a), 401, 'identification')
@@ -133,6 +135,12 @@ test('A08 Refuser la déconnexion avec un Bearer inventé', async ({ studio }) =
 })
 test('A10 Vérifier la session avant le corps de réservation vide', ({ studio }) =>
   studio.refus(corpsReservation(undefined, {}), 401, 'identification'))
+
+test('A11 Refuser un jeton valide présenté sous le schéma Basic', async ({ studio }) => {
+  const demande = lister(await studio.entrer('nora'))
+  demande.headers.authorization = demande.headers.authorization.replace('Bearer', 'Basic')
+  await studio.refus(demande, 401, 'identification')
+})
 
 test('L01 La lectrice voit les futurs créneaux libres du nord', async ({ studio }) =>
   studio.lister(await studio.entrer('nina')))
@@ -207,6 +215,15 @@ test('R11 Retirer aussi le droit de réserver un autre créneau', async ({ studi
 test("R12 Chercher littéralement nord-proche' OR '1'='1", async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nora'), "nord-proche' OR '1'='1"), 404, 'introuvable'))
 
+async function communAuNord(studio) {
+  await studio.reserver('nora', await studio.entrer('nora'), 'commun')
+  return studio.entrer('sami')
+}
+test('R13 Sami réserve son créneau « commun », déjà pris au nord', async ({ studio }) =>
+  studio.reserver('sami', await communAuNord(studio), 'commun'))
+test('L08 Le créneau « commun » pris au nord reste libre au sud', async ({ studio }) =>
+  studio.lister(await communAuNord(studio), 'Sud'))
+
 test('V01 Refuser la réservation sans corps', async ({ studio }) =>
   studio.refus(corpsReservation(await studio.entrer('nora')), [400, 422], 'invalide'))
 test('V02 Refuser le JSON de réservation tronqué', async ({ studio }) =>
@@ -228,6 +245,12 @@ test('V07 Refuser un client donné dans le corps de réservation', async ({ stud
 test('V08 Refuser un titulaire donné dans le corps de réservation', async ({ studio }) => {
   const a = await studio.entrer('nora')
   await studio.refus(corpsReservation(a, { creneau: nord, identifiant: 'noe' }), 422, 'invalide')
+})
+test('V09 Refuser un champ que la pile réserve à son usage', async ({ studio }) => {
+  const a = await studio.entrer('nora')
+  for (const champ of ['_token', '_method', 'creneau_confirmation']) {
+    await studio.refus(corpsReservation(a, { creneau: nord, [champ]: 'abc' }), 422, 'invalide')
+  }
 })
 test('T01 Refuser un créneau qui a déjà commencé', async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nora'), 'nord-passe'), 409, 'commence'))
@@ -254,7 +277,7 @@ test.describe('Début proche sur l’horloge réelle', () => {
     const sami = await studio.entrer('sami')
     panne(Date.now() < Date.parse(studio.debuts[sud]), 'préparation du créneau sud trop tardive')
     await studio.apresDebut(sud)
-    await studio.lister(sami, 'Vide')
+    await studio.lister(sami, 'SudCommence')
   })
 })
 test('T06 Nora peut réserver aussi le créneau suivant', async ({ studio }) => {
