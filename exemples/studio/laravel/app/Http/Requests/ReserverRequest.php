@@ -2,10 +2,7 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
-
-class ReserverRequest extends FormRequest
+class ReserverRequest extends CorpsFerme
 {
     /** @return array<string, list<string>> */
     public function rules(): array
@@ -13,16 +10,5 @@ class ReserverRequest extends FormRequest
         return [
             'creneau' => ['present', 'string', 'min:1'],
         ];
-    }
-
-    public function withValidator(Validator $validator): void
-    {
-        $validator->addRules(['_token' => 'missing', '_method' => 'missing']);
-    }
-
-    /** @return array<array-key, mixed> */
-    public function validationData(): array
-    {
-        return $this->isJson() ? $this->json()->all() : [];
     }
 }

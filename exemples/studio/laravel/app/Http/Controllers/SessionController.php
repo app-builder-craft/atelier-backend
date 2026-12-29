@@ -34,7 +34,7 @@ class SessionController extends Controller
             $valide = Hash::check($motDePasse, $user->password ?? self::MOT_DE_PASSE_INCONNU);
 
             if (! $user || ! $valide || strlen($motDePasse) > 72 || str_contains($motDePasse, "\0")) {
-                RateLimiter::hit($cle, 60);
+                RateLimiter::increment($cle, 60);
                 abort(401);
             }
 

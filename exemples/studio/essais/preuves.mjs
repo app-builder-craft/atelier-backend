@@ -96,6 +96,7 @@ async function appel(adresse, { methode, chemin, headers, body }) {
 function verifier(reponse, demande, statuts, media, categorie) {
   exige([statuts].flat().includes(reponse.statut), `HTTP ${reponse.statut}, attendu ${statuts}`, categorie)
   if (reponse.statut === 204) {
+    for (const nom of Object.keys(contrats)) decrite(nom, demande, 204, categorie)
     exige(reponse.octets.length === 0 && !reponse.headers.has('content-length') &&
       !reponse.headers.has('transfer-encoding'), '204 vide', categorie)
     return
@@ -110,14 +111,18 @@ function verifier(reponse, demande, statuts, media, categorie) {
   return corps
 }
 
-function validateur(nom, demande, statut, media, categorie) {
+function decrite(nom, demande, statut, categorie) {
   const chemin = demande.chemin.split('?')[0], methode = demande.methode.toLowerCase()
-  const cle = [nom, chemin, methode, statut, media].join(' ')
+  const reponse = contrats[nom].paths[chemin]?.[methode]?.responses[statut]
+  exige(reponse, `réponse non décrite dans le contrat ${nom} : ${methode} ${chemin} ${statut}`, categorie)
+  return reponse.$ref ? reponse.$ref.slice(2).split('/').reduce((objet, segment) => objet[segment], contrats[nom]) : reponse
+}
+
+function validateur(nom, demande, statut, media, categorie) {
+  const cle = [nom, demande.chemin.split('?')[0], demande.methode, statut, media].join(' ')
   if (!validateurs.has(cle)) {
-    let reponse = contrats[nom].paths[chemin]?.[methode]?.responses[statut]
-    if (reponse?.$ref) reponse = reponse.$ref.slice(2).split('/').reduce((objet, segment) => objet[segment], contrats[nom])
-    const schema = reponse?.content?.[media]?.schema
-    exige(schema, `réponse non décrite dans le contrat ${nom} : ${methode} ${chemin} ${statut} ${media}`, categorie)
+    const schema = decrite(nom, demande, statut, categorie).content?.[media]?.schema
+    exige(schema, `corps non décrit dans le contrat ${nom} : ${cle}`, categorie)
     try { validateurs.set(cle, ajv.compile(local(nom, schema))) } catch (e) { panne(false, `schéma du contrat ${nom} · ${e.message}`) }
   }
   return validateurs.get(cle)
@@ -301,6 +306,7 @@ class Studio {
   }
   async casserTrace(jouer) {
     const trace = await relation(pool, this.description.tables.traces)
+    const reservation = await relation(pool, this.description.tables.reservations)
     const nom = 'preuve_' + randomBytes(6).toString('hex')
     const lectures = this.description.lectures.reservations.trim().replace(/;$/, '')
     await pool.query(`CREATE SCHEMA ${nom};
@@ -312,15 +318,22 @@ class Studio {
           END IF;
           RETURN NEW;
         END $$;
+      CREATE TABLE ${nom}.validees (passage integer);
+      CREATE FUNCTION ${nom}.garder() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
+        BEGIN INSERT INTO ${nom}.validees VALUES (1); RETURN NEW; END $$;
+      CREATE TRIGGER ${nom} AFTER INSERT ON ${reservation} FOR EACH ROW EXECUTE FUNCTION ${nom}.garder();
       CREATE TRIGGER ${nom} BEFORE INSERT ON ${trace} FOR EACH ROW EXECUTE FUNCTION ${nom}.noter();
       ALTER TABLE ${trace} ADD CONSTRAINT ${nom} CHECK (false) NOT VALID`)
     try {
       await jouer()
       const [marque] = (await pool.query(`SELECT last_value, is_called FROM ${nom}.passage`)).rows
       exige(marque.is_called && marque.last_value === '1', 'une tentative de trace après la réservation, sous contrainte CHECK (false)')
-      test.info().annotations.push({ type: 'trace', description: 'insertion tentée avec la réservation présente' })
+      // Une réservation validée puis effacée laisserait ici sa ligne.
+      const [{ validees }] = (await pool.query(`SELECT count(*)::integer AS validees FROM ${nom}.validees`)).rows
+      egal(validees, 0, 'la réservation a été validée avant l’échec de sa trace')
+      test.info().annotations.push({ type: 'trace', description: 'insertion tentée avec la réservation présente, rien de validé' })
     } finally {
-      await pool.query(`ALTER TABLE ${trace} DROP CONSTRAINT ${nom}; DROP TRIGGER ${nom} ON ${trace}; DROP SCHEMA ${nom} CASCADE`)
+      await pool.query(`ALTER TABLE ${trace} DROP CONSTRAINT ${nom}; DROP TRIGGER ${nom} ON ${trace}; DROP TRIGGER ${nom} ON ${reservation}; DROP SCHEMA ${nom} CASCADE`)
     }
   }
 }
@@ -341,10 +354,12 @@ export function echeance(reponse) {
   return date
 }
 
+// Attend l'heure murale, celle du service. Une minuterie seule suit une autre
+// horloge et peut finir trop tôt quand le système corrige la sienne.
 export async function jusqua(date, maximum) {
-  const delai = date - Date.now() + 120
-  panne(Number.isFinite(delai) && delai <= maximum, 'attente hors borne')
-  await attendre(Math.max(0, delai))
+  const fin = date + 120
+  panne(Number.isFinite(fin) && fin - Date.now() <= maximum, 'attente hors borne')
+  while (Date.now() < fin) await attendre(Math.max(1, fin - Date.now()))
 }
 
 // Le relais lit les octets émis, puis coupe le transport du client sur les 200.

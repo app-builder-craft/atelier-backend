@@ -25,7 +25,7 @@ Un service construit ici est un projet ordinaire de sa pile. Aucun générateur,
 
 - Les essais du contrat appellent le vrai serveur par HTTP, avec la vraie base. Les essais internes de la pile les complètent, ils ne les remplacent pas.
 - Une écriture refusée se prouve en relisant la base, pas avec le seul statut.
-- Deux appels lancés ensemble ne prouvent pas la concurrence. Montre que les deux attendaient le même verrou.
+- Deux appels lancés ensemble ne prouvent pas la concurrence. Montre qu'ils se chevauchaient au moment critique, par exemple que les deux attendaient, l'un derrière l'autre ou derrière le même verrou.
 - Un serveur qui ne démarre pas n'est jamais une faute détectée ni un refus réussi.
 - Toutes les attentes gelées sont jouées, une fois chacune, sans reprise ni omission.
 
