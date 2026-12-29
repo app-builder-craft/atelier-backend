@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  */
 class Creneau extends Model
 {
+    protected $table = 'creneaux';
+
     public function casts(): array
     {
         return ['debut' => 'immutable_datetime'];

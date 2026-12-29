@@ -82,8 +82,8 @@ demarrer() {
     printf '%s %s %s\n' "$secondes" "$port_a" "$port_b" > "$etat/reglages"
     trap - EXIT HUP INT TERM
     printf '{"adresses":["http://127.0.0.1:%s","http://127.0.0.1:%s"],"tables":{"reservations":"reservations","traces":"traces"},"lectures":{' "$port_a" "$port_b"
-    printf '"reservations":"SELECT r.id, r.client, c.creneau, u.identifiant AS personne, r.date FROM reservations r JOIN creneaus c ON c.id = r.creneau_id JOIN users u ON u.id = r.user_id",'
-    printf '"traces":"SELECT t.id, t.client, c.creneau, u.identifiant AS personne, t.date, t.reservation_id AS reservation FROM traces t JOIN creneaus c ON c.id = t.creneau_id JOIN users u ON u.id = t.user_id"}}\n'
+    printf '"reservations":"SELECT r.id, r.client, c.creneau, u.identifiant AS personne, r.date FROM reservations r JOIN creneaux c ON c.id = r.creneau_id JOIN users u ON u.id = r.user_id",'
+    printf '"traces":"SELECT t.id, t.client, c.creneau, u.identifiant AS personne, t.date, t.reservation_id AS reservation FROM traces t JOIN creneaux c ON c.id = t.creneau_id JOIN users u ON u.id = t.user_id"}}\n'
 }
 
 case "${1:-}" in

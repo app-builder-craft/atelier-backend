@@ -15,7 +15,7 @@ Artisan::command('studio:preparer {--proche}', function (): void {
     ], $donnees['personnes']);
 
     $horaires = DB::transaction(function () use ($personnes, $donnees): array {
-        DB::statement('TRUNCATE traces, reservations, creneaus, personal_access_tokens, users, cache, cache_locks RESTART IDENTITY');
+        DB::statement('TRUNCATE traces, reservations, creneaux, personal_access_tokens, users, cache, cache_locks RESTART IDENTITY');
         DB::table('users')->insert($personnes);
         $instant = now('UTC')->toImmutable();
         $debuts = [];
@@ -26,7 +26,7 @@ Artisan::command('studio:preparer {--proche}', function (): void {
                 ? $donnees['debutProcheMinutes'] : $creneau['debut'];
             $debut = $instant->addSeconds((int) ($minutes * 60));
             $debuts[$reference] = $debut->toISOString();
-            DB::table('creneaus')->insert([
+            DB::table('creneaux')->insert([
                 'client' => $creneau['client'],
                 'creneau' => $reference,
                 'debut' => $debut->format('Y-m-d H:i:s.uP'),
