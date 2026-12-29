@@ -1,0 +1,449 @@
+{
+    "openapi": "3.1.2",
+    "info": {
+        "title": "Studio des lucioles",
+        "version": "0.1.0",
+        "description": "Cr\u00e9neaux de 30 minutes, affich\u00e9s en UTC. Les corps de requ\u00eate sont ferm\u00e9s."
+    },
+    "servers": [
+        {
+            "url": "https://studio-lucioles.example",
+            "description": "D\u00e9mo"
+        }
+    ],
+    "security": [
+        {
+            "JetonStudio": []
+        }
+    ],
+    "paths": {
+        "/creneaux": {
+            "get": {
+                "operationId": "lister",
+                "summary": "Liste les cr\u00e9neaux strictement futurs du client de la session",
+                "tags": [
+                    "Creneau"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Demande trait\u00e9e.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CreneauResource"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Identification requise.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "Bearer"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/reservations": {
+            "post": {
+                "operationId": "reserver",
+                "summary": "R\u00e9serve et trace une r\u00e9ussite, ou confirme la r\u00e9servation d\u2019origine du titulaire",
+                "tags": [
+                    "Reservation"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReserverRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Demande trait\u00e9e.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "creneau": {
+                                            "type": "string",
+                                            "minLength": 1
+                                        },
+                                        "etat": {
+                                            "type": "string",
+                                            "const": "r\u00e9serv\u00e9 par moi"
+                                        }
+                                    },
+                                    "required": [
+                                        "creneau",
+                                        "etat"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Identification requise.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "Bearer"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Droit actuel de r\u00e9server absent.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Cr\u00e9neau absent ou hors client.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "D\u00e9but atteint ou cr\u00e9neau futur r\u00e9serv\u00e9 par autrui.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Corps absent, illisible ou non conforme.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Erreur interne. Les \u00e9critures de r\u00e9servation et de trace sont annul\u00e9es.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/sessions": {
+            "post": {
+                "operationId": "entrer",
+                "summary": "Ouvre une session personnelle et renvoie les actions actuellement permises",
+                "tags": [
+                    "Session"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EntrerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Demande trait\u00e9e.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "jeton": {
+                                            "type": "string",
+                                            "minLength": 1
+                                        },
+                                        "personne": {
+                                            "type": "object",
+                                            "properties": {
+                                                "identifiant": {
+                                                    "type": "string",
+                                                    "minLength": 1
+                                                }
+                                            },
+                                            "required": [
+                                                "identifiant"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "menu": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "titre": {
+                                                        "type": "string"
+                                                    },
+                                                    "chemin": {
+                                                        "type": "string"
+                                                    },
+                                                    "actions": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "titre",
+                                                    "chemin",
+                                                    "actions"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "chemins": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "jeton",
+                                        "personne",
+                                        "menu",
+                                        "chemins"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Identification requise.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "Bearer"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Corps absent, illisible ou non conforme.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Limite de connexion atteinte pour cet identifiant.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "required": true,
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            },
+            "delete": {
+                "operationId": "sortir",
+                "summary": "R\u00e9voque le jeton pr\u00e9sent\u00e9",
+                "tags": [
+                    "Session"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "401": {
+                        "description": "Identification requise.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "Bearer"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "JetonStudio": {
+                "type": "http",
+                "description": "Jeton individuel obtenu par entrer.",
+                "scheme": "bearer"
+            }
+        },
+        "schemas": {
+            "CreneauResource": {
+                "type": "object",
+                "properties": {
+                    "creneau": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "debut": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "etat": {
+                        "type": "string",
+                        "enum": [
+                            "libre",
+                            "r\u00e9serv\u00e9 par moi",
+                            "r\u00e9serv\u00e9"
+                        ]
+                    }
+                },
+                "required": [
+                    "creneau",
+                    "debut",
+                    "etat"
+                ],
+                "additionalProperties": false,
+                "title": "CreneauResource"
+            },
+            "EntrerRequest": {
+                "type": "object",
+                "properties": {
+                    "identifiant": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "mot_de_passe": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "identifiant",
+                    "mot_de_passe"
+                ],
+                "additionalProperties": false,
+                "title": "EntrerRequest"
+            },
+            "Probleme": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "urn:studio:identification",
+                            "urn:studio:interdit",
+                            "urn:studio:introuvable",
+                            "urn:studio:occupe",
+                            "urn:studio:commence",
+                            "urn:studio:invalide",
+                            "urn:studio:trop-de-tentatives",
+                            "urn:studio:erreur-interne"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "type",
+                    "title",
+                    "status"
+                ],
+                "title": "Probleme"
+            },
+            "ReserverRequest": {
+                "type": "object",
+                "properties": {
+                    "creneau": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "creneau"
+                ],
+                "additionalProperties": false,
+                "title": "ReserverRequest"
+            }
+        }
+    }
+}
