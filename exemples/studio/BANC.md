@@ -1,8 +1,22 @@
 # Banc commun Laravel et Huma
 
-Chaque pile fournit un fichier d’adaptation pour démarrer le service avec la durée de session choisie, l’arrêter, obtenir son adresse et préparer une base PostgreSQL d’essai isolée à partir de `donnees.json`. Le redémarrage de P07 conserve la base et la configuration qui rendent les jetons valides. La préparation repart d’une base neuve : aucune session, réservation ni trace, aucun compteur d’échecs de connexion. Elle retourne l’instant UTC de référence et les débuts effectivement enregistrés. Le fichier indique comment changer le profil d’une personne sans rouvrir sa session, comme dans R10.
+Les essais démarrent une base PostgreSQL 16 jetable, puis pilotent la pile par un seul fichier exécutable, `banc`, à la racine du service (`exemples/studio/<pile>/banc`). Rien d’autre n’est commun.
 
-Le banc doit pouvoir compter réservations et traces dans les deux clients, filtrer par client, créneau et personne, et relever les identités, dates et liens entre enregistrements pour comparer l’avant et l’après. Il doit aussi observer les effets sur les sessions par les appels du tableau. L’adaptation fournit au banc les moyens de prendre le verrou et de poser la contrainte décrits ci-dessous.
+## Commandes de la pile
+
+Chaque commande lit la base dans `PGHOST` (dossier du socket), `PGPORT`, `PGUSER` et `PGDATABASE`, écrit au plus un objet JSON sur la sortie standard, et finit par le code 0 ou un message clair sur la sortie d’erreur.
+
+| Commande | Effet | Sortie |
+|---|---|---|
+| `banc demarrer --session <secondes>` | Crée le schéma s’il manque, démarre le service avec cette durée de session et rend la main quand il répond. | `{"adresses":["http://127.0.0.1:…","http://127.0.0.1:…"],"tables":{"reservations":"…","traces":"…"},"lectures":{"reservations":"SELECT …","traces":"SELECT …"}}` |
+| `banc preparer [--proche]` | Vide la base et pose les données de `donnees.json` : aucune session, réservation ni trace, aucun compteur d’échecs de connexion. Avec `--proche`, `nord-proche` et `sud-proche` débutent après `debutProcheMinutes`. | `{"instant":"…Z","debuts":{"nord-proche":"…Z", …}}` |
+| `banc profil <identifiant> <profil>` | Change le profil d’une personne sans toucher à ses sessions. | aucune |
+| `banc redemarrer` | Arrête puis relance le service, même base et mêmes réglages, sans rien vider. | comme `demarrer` |
+| `banc arreter` | Arrête tout ce que la pile a lancé, même après un échec. | aucune |
+
+- Les deux adresses servent le même service et peuvent être égales si un seul processus traite plusieurs demandes à la fois. Le chemin des opérations suit directement l’adresse : `<adresse>/creneaux`.
+- `lectures.reservations` rend les colonnes `id`, `client`, `creneau`, `personne`, `date`. `lectures.traces` y ajoute `reservation`, l’`id` de la réservation liée. `client`, `creneau` et `personne` sont ceux de `donnees.json`. Les essais exécutent eux-mêmes ces requêtes.
+- `banc` ne contient aucune règle du service et n’ouvre aucune porte dans le service : ni horloge fictive, ni panne simulée, ni opération réservée aux essais.
 
 ## Horloge réelle et transport
 
