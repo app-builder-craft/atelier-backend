@@ -12,7 +12,7 @@ Un service construit ici est un projet ordinaire de sa pile. Aucun générateur,
 
 - **Fermé par défaut.** Toute opération exige une session, sauf celles que les attentes disent publiques. Recoupe les routes réelles, l'export et les attentes : aucune route en trop.
 - **Trois questions distinctes, dans cet ordre.** Qui est-ce (401) ? A-t-il le droit de cette action (403) ? Cette cible est-elle à son client (404, comme si elle n'existait pas) ? Voir une liste ne donne pas le droit d'agir dessus.
-- **La personne et le client viennent de la session**, jamais de la demande. Filtre aussi les listes. Relis le droit à chaque appel : une session ouverte ne garde pas un droit retiré.
+- **La personne et le client viennent de la session**, jamais de la demande : ni du corps, ni de l'adresse, ni d'un en-tête. Un relais ou une passerelle placés devant peuvent filtrer des en-têtes ; le service reste sûr sans eux. Filtre aussi les listes. Relis le droit à chaque appel : une session ouverte ne garde pas un droit retiré.
 - **Corps fermé.** Un champ inconnu est refusé (422).
 - **Réponse explicite.** Énumère les champs de sortie. Ne renvoie jamais un enregistrement entier.
 - **Refus au standard RFC 9457** (`application/problem+json`), avec un `type` stable que l'écran peut traduire. Aucun détail interne : requête SQL, chemin de fichier, trace.
