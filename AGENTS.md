@@ -1,0 +1,38 @@
+# Construire un service
+
+Un service construit ici est un projet ordinaire de sa pile. Aucun générateur, aucune couche commune. Ce guide dit seulement ce qu'une IA oublie ou croit à tort, et comment le prouver. Pour le reste, suis les aides officielles de la version installée, puis le profil de la pile : [Laravel](./profils/laravel.md).
+
+## Avant le code
+
+1. La demande tient en une phrase du propriétaire. Écris-en les **attentes** : une ligne par exemple, avec un identifiant stable, l'acteur, son client, l'état initial, l'appel exact, la réponse et ce qui change en base. Autant de lignes interdites que permises.
+2. Fais relire et geler les attentes et le contrat OpenAPI prévu. Une erreur de droit écrite ici passerait ensuite tous les essais.
+3. Celui qui écrit les essais ne lit pas le service. Celui qui écrit le service ne lit pas les essais. Une attente ambiguë se corrige dans les attentes, jamais en silence d'un seul côté.
+
+## Règles du service
+
+- **Fermé par défaut.** Toute opération exige une session, sauf celles que les attentes disent publiques. Recoupe les routes réelles, l'export et les attentes : aucune route en trop.
+- **Trois questions distinctes, dans cet ordre.** Qui est-ce (401) ? A-t-il le droit de cette action (403) ? Cette cible est-elle à son client (404, comme si elle n'existait pas) ? Voir une liste ne donne pas le droit d'agir dessus.
+- **La personne et le client viennent de la session**, jamais de la demande. Filtre aussi les listes. Relis le droit à chaque appel : une session ouverte ne garde pas un droit retiré.
+- **Corps fermé.** Un champ inconnu est refusé (422).
+- **Réponse explicite.** Énumère les champs de sortie. Ne renvoie jamais un enregistrement entier.
+- **Refus au standard RFC 9457** (`application/problem+json`), avec un `type` stable que l'écran peut traduire. Aucun détail interne : requête SQL, chemin de fichier, trace.
+- **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction.
+- **Une reprise après réponse perdue** retrouve le premier résultat, sans seconde écriture.
+- **La connexion est limitée**, les sessions expirent et se révoquent.
+- Menu, chemins et actions permises viennent du service. Les cacher à l'écran ne protège rien.
+
+## Preuves
+
+- Les essais du contrat appellent le vrai serveur par HTTP, avec la vraie base. Les essais internes de la pile les complètent, ils ne les remplacent pas.
+- Une écriture refusée se prouve en relisant la base, pas avec le seul statut.
+- Deux appels lancés ensemble ne prouvent pas la concurrence. Montre que les deux attendaient le même verrou.
+- Un serveur qui ne démarre pas n'est jamais une faute détectée ni un refus réussi.
+- Toutes les attentes gelées sont jouées, une fois chacune, sans reprise ni omission.
+
+## Contrat
+
+L'outil natif de la pile exporte l'OpenAPI depuis le code. Compare-le au contrat prévu, lis chaque écart, corrige à la source. Ne retouche jamais le fichier exporté. Une fois accepté, c'est lui qui fait foi pour l'écran.
+
+## Remise
+
+Révision, versions, commandes, attentes jouées et réussies, écarts du contrat, durée totale, et ce qui n'est pas prouvé. Écris « non vérifié » quand c'est le cas.
