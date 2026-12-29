@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { dirname, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { setTimeout as attendre } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
@@ -11,13 +12,18 @@ import { parse } from 'yaml'
 import pg from 'pg'
 import { banc, donnees, etat, service } from './banc.mjs'
 
-const contrat = parse(readFileSync(new URL('../contrat-prevu.yaml', import.meta.url), 'utf8'))
+// Chaque réponse respecte le contrat gelé et celui que la pile publie pour l'écran.
+const contrats = {
+  prevu: parse(readFileSync(new URL('../contrat-prevu.yaml', import.meta.url), 'utf8')),
+  exporte: JSON.parse(readFileSync(resolve(dirname(process.env.STUDIO_BANC), 'contrat.json'), 'utf8')),
+}
 const ajv = addFormats(new Ajv2020())
-const base = 'https://studio-lucioles.example/contrat'
-const reference = ref => ref.replace('#/components/schemas/', '#/$defs/')
-const definitions = JSON.stringify(contrat.components.schemas, (cle, valeur) =>
-  cle === '$ref' ? reference(valeur) : valeur)
-ajv.addSchema({ $defs: JSON.parse(definitions) }, base)
+const adresse = nom => `https://studio-lucioles.example/${nom}`
+const local = (nom, schema) => JSON.parse(JSON.stringify(schema, (cle, valeur) => cle === '$ref'
+  ? adresse(nom) + valeur.replace('#/components/schemas/', '#/$defs/') : valeur))
+for (const [nom, contrat] of Object.entries(contrats)) {
+  ajv.addSchema({ $defs: local(nom, contrat.components.schemas) }, adresse(nom))
+}
 const validateurs = new Map()
 const pool = new pg.Pool({ connectionTimeoutMillis: 3000, statement_timeout: 8000, lock_timeout: 6500,
   application_name: 'studio-essais', idleTimeoutMillis: 1000 })
@@ -95,22 +101,26 @@ function verifier(reponse, demande, statuts, media, categorie) {
     return
   }
   exige(reponse.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === media, `type ${media}`, categorie)
-  const chemin = demande.chemin.split('?')[0]
-  const cle = [chemin, demande.methode.toLowerCase(), reponse.statut, media].join(' ')
-  if (!validateurs.has(cle)) {
-    let schema = contrat.paths[chemin]?.[demande.methode.toLowerCase()]?.responses[reponse.statut]
-    if (schema?.$ref) schema = schema.$ref.slice(2).split('/').reduce((objet, segment) => objet[segment], contrat)
-    schema = schema?.content?.[media]?.schema
-    panne(schema, `schéma absent du contrat pour ${cle}`)
-    try {
-      validateurs.set(cle, ajv.compile(schema.$ref ? { $ref: base + reference(schema.$ref) } : schema))
-    } catch (e) { panne(false, 'schéma du contrat · ' + e.message) }
-  }
   let corps
   try { corps = JSON.parse(reponse.texte) } catch { exige(false, 'corps JSON illisible', categorie) }
-  const valider = validateurs.get(cle)
-  exige(valider(corps), `contrat prévu · ${ajv.errorsText(valider.errors)}`, categorie)
+  for (const nom of Object.keys(contrats)) {
+    const valider = validateur(nom, demande, reponse.statut, media, categorie)
+    exige(valider(corps), `contrat ${nom} · ${ajv.errorsText(valider.errors)}`, categorie)
+  }
   return corps
+}
+
+function validateur(nom, demande, statut, media, categorie) {
+  const chemin = demande.chemin.split('?')[0], methode = demande.methode.toLowerCase()
+  const cle = [nom, chemin, methode, statut, media].join(' ')
+  if (!validateurs.has(cle)) {
+    let reponse = contrats[nom].paths[chemin]?.[methode]?.responses[statut]
+    if (reponse?.$ref) reponse = reponse.$ref.slice(2).split('/').reduce((objet, segment) => objet[segment], contrats[nom])
+    const schema = reponse?.content?.[media]?.schema
+    exige(schema, `réponse non décrite dans le contrat ${nom} : ${methode} ${chemin} ${statut} ${media}`, categorie)
+    try { validateurs.set(cle, ajv.compile(local(nom, schema))) } catch (e) { panne(false, `schéma du contrat ${nom} · ${e.message}`) }
+  }
+  return validateurs.get(cle)
 }
 
 function contient(texte, valeur) {

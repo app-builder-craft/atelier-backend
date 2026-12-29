@@ -42,6 +42,7 @@ configurer_base() {
     export DB_USERNAME="${PGUSER:?PGUSER manquant}" DB_DATABASE="${PGDATABASE:?PGDATABASE manquant}"
     export DB_CONNECTION=pgsql DB_URL='' DB_PASSWORD="${PGPASSWORD:-}"
     export APP_ENV=banc APP_DEBUG=false CACHE_STORE=database SESSION_DRIVER=array
+    export BCRYPT_ROUNDS=4 # réglage des essais Laravel, la production garde 12
     export APP_CONFIG_CACHE="$etat/config-inutilise.php" APP_ROUTES_CACHE="$etat/routes-inutilisees.php"
     unset PHP_CLI_SERVER_WORKERS
     [[ -f "$routeur" ]] || echec 'Installer les dépendances avec composer install.'
