@@ -13,15 +13,13 @@ curl -i -H 'Accept: application/json' http://127.0.0.1:8110/creneaux
 
 La sonde retourne 401. Les identifiants fictifs sont dans [donnees.json](../donnees.json). Le banc écoute sur 8110 et 8111 par défaut, configurables avec `BANC_PORT_A` et `BANC_PORT_B`.
 
-Pour les contrôles, créer une seconde base jetable nommée `studio_tests`. Les tests PHPUnit la reconstruisent.
+Pour les contrôles, créer une seconde base jetable nommée `studio_tests`. PHPUnit la reconstruit.
 
 ```sh
-export DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER"
-vendor/bin/pint --test
-vendor/bin/phpstan analyse --memory-limit=512M
-vendor/bin/phpunit
-composer audit
-DB_CONNECTION=pgsql DB_DATABASE="$PGDATABASE" php artisan scramble:export --fail-on-unknown --path=contrat.json
+export DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_DATABASE=studio_tests
+composer verify
 ```
+
+`contrat.json` est la description exportée. Après un changement voulu, la refaire avec `php artisan scramble:export --fail-on-unknown --path=contrat.json` et relire l'écart.
 
 Pour lancer Laravel hors du banc, copier `.env.example` vers `.env`, renseigner PostgreSQL puis exécuter `php artisan key:generate`, `php artisan migrate` et `php artisan serve`.

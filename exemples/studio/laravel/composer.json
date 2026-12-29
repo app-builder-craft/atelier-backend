@@ -38,6 +38,14 @@
         ],
         "pre-package-uninstall": [
             "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ],
+        "verify": [
+            "pint --test",
+            "phpstan analyse --memory-limit=512M --no-progress",
+            "phpunit --fail-on-empty-test-suite --fail-on-skipped --fail-on-incomplete --fail-on-risky",
+            "@php artisan scramble:export --fail-on-unknown --path=storage/framework/contrat.json",
+            "diff contrat.json storage/framework/contrat.json",
+            "@composer audit"
         ]
     },
     "config": {
@@ -46,5 +54,8 @@
         "sort-packages": true
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "scripts-descriptions": {
+        "verify": "Contrôle le service sur une base jetable nommée studio_tests"
+    }
 }
