@@ -18,7 +18,9 @@
     { "creneau": "nord-au-debut", "client": "nord", "debut": 0 },
     { "creneau": "nord-suivant", "client": "nord", "debut": 60 },
     { "creneau": "sud-proche", "client": "sud", "debut": 30 },
-    { "creneau": "nord-proche", "client": "nord", "debut": 30 }
+    { "creneau": "nord-proche", "client": "nord", "debut": 30 },
+    { "creneau": "commun", "client": "nord", "debut": 90 },
+    { "creneau": "commun", "client": "sud", "debut": 90 }
   ],
   "debutProcheMinutes": 0.25,
   "sessions": [],

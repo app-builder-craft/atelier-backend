@@ -229,13 +229,13 @@ class Studio {
     return corps.jeton
   }
   async lister(jeton, vue = 'Libre', suffixe = '') {
-    const noms = vue === 'Sud' ? ['sud-proche'] : ['nord-proche', 'nord-suivant']
-    const attendus = vue === 'Vide' ? [] : noms.map((creneau, i) => ({
+    const noms = { Sud: ['sud-proche', 'commun'], SudCommence: ['commun'] }[vue] ?? ['nord-proche', 'nord-suivant', 'commun']
+    const attendus = noms.map((creneau, i) => ({
       creneau, debut: this.debuts[creneau],
       etat: (i === 0 && { Moi: 'réservé par moi', Autre: 'réservé' }[vue]) || 'libre',
     }))
     const reponse = await this.sansEcriture(requete.lister(jeton, suffixe), attendus)
-    this.discret(reponse, [...this.prive(), vue === 'Sud' || vue === 'Vide' ? 'nord' : 'sud'], attendus)
+    this.discret(reponse, [...this.prive(), vue.startsWith('Sud') ? 'nord' : 'sud'], attendus)
   }
   async reserver(nom, jeton, creneau = 'nord-proche') {
     const demande = requete.reserver(jeton, creneau)
@@ -247,7 +247,7 @@ class Studio {
   }
   confirmer(reponse, demande, creneau = 'nord-proche') {
     egal(verifier(reponse, demande, 200, 'application/json'), confirmation(creneau), 'confirmation exacte')
-    this.discret(reponse, [...this.prive(), creneau.startsWith('nord-') ? 'sud' : 'nord'])
+    this.discret(reponse, [...this.prive(), ...donnees.clients.filter(c => !creneau.startsWith(c + '-'))])
   }
   async ajout(avant, personne, creneau, debut) {
     const apres = await this.base()

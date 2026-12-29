@@ -16,7 +16,7 @@ Un service construit ici est un projet ordinaire de sa pile. Aucun générateur,
 - **Corps fermé.** Un champ inconnu est refusé (422).
 - **Réponse explicite.** Énumère les champs de sortie. Ne renvoie jamais un enregistrement entier.
 - **Refus au standard RFC 9457** (`application/problem+json`), avec un `type` stable que l'écran peut traduire. Aucun détail interne : requête SQL, chemin de fichier, trace.
-- **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction.
+- **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure et l'état qui décident **après** avoir obtenu le verrou.
 - **Une reprise après réponse perdue** retrouve le premier résultat, sans seconde écriture.
 - **La connexion est limitée**, les sessions expirent et se révoquent.
 - Menu, chemins et actions permises viennent du service. Les cacher à l'écran ne protège rien.

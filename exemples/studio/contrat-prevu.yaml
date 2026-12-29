@@ -157,15 +157,11 @@ components:
         menu:
           type: array
           description: Menu de la personne connectée.
-          minItems: 1
-          maxItems: 1
           items: { $ref: '#/components/schemas/EntreeMenu' }
         chemins:
           type: array
           description: Chemins de page permis.
-          minItems: 1
-          maxItems: 1
-          items: { type: string, enum: [/studio] }
+          items: { type: string }
     Personne:
       type: object
       description: Personne connectée.
@@ -179,13 +175,12 @@ components:
       additionalProperties: false
       required: [titre, chemin, actions]
       properties:
-        titre: { type: string, enum: [Studio], description: Libellé du menu. }
-        chemin: { type: string, enum: [/studio], description: Chemin de la page. }
+        titre: { type: string, description: Libellé du menu. }
+        chemin: { type: string, description: Chemin de la page. }
         actions:
           type: array
           description: Le membre reçoit reserver et le lecteur reçoit un tableau vide.
-          maxItems: 1
-          items: { type: string, enum: [reserver] }
+          items: { type: string }
     Liste:
       type: array
       description: Créneaux futurs du client de la session.
