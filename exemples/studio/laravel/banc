@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+racine="$PWD"
+etat="$racine/storage/framework/banc"
+routeur="$racine/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
+
+echec() { printf '%s\n' "$*" >&2; exit 1; }
+
+serveur_actif() {
+    local pid port
+    read -r pid port < "$1"
+    [[ $pid =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null
+}
+
+arreter() {
+    local fichier pid port
+    for fichier in "$etat"/pid-*; do
+        [[ -f $fichier ]] || continue
+        read -r pid port < "$fichier"
+        if serveur_actif "$fichier"; then
+            kill "$pid" 2>/dev/null || true
+            for ((i=0;i<30;i++)); do
+                serveur_actif "$fichier" || break
+                sleep 0.1
+            done
+            if serveur_actif "$fichier"; then
+                kill -KILL "$pid" 2>/dev/null || true
+                for ((i=0;i<10;i++)); do
+                    serveur_actif "$fichier" || break
+                    sleep 0.1
+                done
+                serveur_actif "$fichier" && echec "Le serveur du port $port ne s’arrête pas."
+            fi
+        fi
+        rm -f "$fichier"
+    done
+}
+
+configurer_base() {
+    export DB_HOST="${PGHOST:?PGHOST manquant}" DB_PORT="${PGPORT:?PGPORT manquant}"
+    export DB_USERNAME="${PGUSER:?PGUSER manquant}" DB_DATABASE="${PGDATABASE:?PGDATABASE manquant}"
+    export DB_CONNECTION=pgsql DB_URL='' DB_PASSWORD="${PGPASSWORD:-}"
+    export APP_ENV=banc APP_DEBUG=false CACHE_STORE=database SESSION_DRIVER=array
+    export APP_CONFIG_CACHE="$etat/config-inutilise.php" APP_ROUTES_CACHE="$etat/routes-inutilisees.php"
+    unset PHP_CLI_SERVER_WORKERS
+    [[ -f "$routeur" ]] || echec 'Installer les dépendances avec composer install.'
+}
+
+demarrer() {
+    local secondes=$1 port_a=$2 port_b=$3 port code
+    [[ $secondes =~ ^[1-9][0-9]*$ ]] || echec 'La durée de session doit être un entier positif.'
+    [[ $port_a =~ ^[0-9]{4,5}$ && $port_b =~ ^[0-9]{4,5}$ && $port_a != "$port_b" ]] || echec 'Deux ports numériques distincts sont requis.'
+    mkdir -p "$etat"
+
+    for port in "$etat"/pid-*; do
+        [[ -f $port ]] && serveur_actif "$port" && echec 'Le service est déjà démarré.'
+    done
+
+    php artisan migrate --force --no-interaction --no-ansi >&2
+    export STUDIO_SESSION_SECONDS="$secondes"
+    trap arreter EXIT
+    trap 'exit 1' HUP INT TERM
+
+    for port in "$port_a" "$port_b"; do
+        (cd public && exec php -d expose_php=0 -S "127.0.0.1:$port" "$routeur") </dev/null >"$etat/serveur-$port.log" 2>&1 &
+        printf '%s %s\n' "$!" "$port" > "$etat/pid-$port"
+    done
+
+    for port in "$port_a" "$port_b"; do
+        code=
+        for ((i=0;i<40;i++)); do
+            serveur_actif "$etat/pid-$port" || echec "Démarrage impossible sur le port $port. Voir $etat/serveur-$port.log."
+            code=$(curl -s --max-time 0.5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/creneaux") || true
+            [[ $code == 401 ]] && break
+            sleep 0.1
+        done
+        [[ $code == 401 ]] || echec "Aucune réponse d’identification sur le port $port."
+    done
+
+    printf '%s %s %s\n' "$secondes" "$port_a" "$port_b" > "$etat/reglages"
+    trap - EXIT HUP INT TERM
+    printf '{"adresses":["http://127.0.0.1:%s","http://127.0.0.1:%s"],"tables":{"reservations":"reservations","traces":"traces"},"lectures":{' "$port_a" "$port_b"
+    printf '"reservations":"SELECT r.id, r.client, c.creneau, u.identifiant AS personne, r.date FROM reservations r JOIN creneaus c ON c.id = r.creneau_id JOIN users u ON u.id = r.user_id",'
+    printf '"traces":"SELECT t.id, t.client, c.creneau, u.identifiant AS personne, t.date, t.reservation_id AS reservation FROM traces t JOIN creneaus c ON c.id = t.creneau_id JOIN users u ON u.id = t.user_id"}}\n'
+}
+
+case "${1:-}" in
+    demarrer)
+        [[ $# == 3 && $2 == --session ]] || echec 'Usage : banc demarrer --session <secondes>'
+        configurer_base
+        demarrer "$3" "${BANC_PORT_A:-8110}" "${BANC_PORT_B:-8111}"
+        ;;
+    preparer)
+        [[ $# == 1 || ( $# == 2 && $2 == --proche ) ]] || echec 'Usage : banc preparer [--proche]'
+        configurer_base
+        shift
+        php artisan studio:preparer --no-interaction --no-ansi "$@"
+        ;;
+    profil)
+        [[ $# == 3 ]] || echec 'Usage : banc profil <identifiant> <profil>'
+        configurer_base
+        php artisan studio:profil --no-interaction --no-ansi -- "$2" "$3" >&2
+        ;;
+    redemarrer)
+        [[ $# == 1 && -f "$etat/reglages" ]] || echec 'Démarrer le banc avant de le redémarrer.'
+        configurer_base
+        read -r secondes port_a port_b < "$etat/reglages"
+        arreter
+        demarrer "$secondes" "$port_a" "$port_b"
+        ;;
+    arreter)
+        [[ $# == 1 ]] || echec 'Usage : banc arreter'
+        arreter
+        ;;
+    *) echec 'Commandes : demarrer, preparer, profil, redemarrer, arreter.' ;;
+esac
