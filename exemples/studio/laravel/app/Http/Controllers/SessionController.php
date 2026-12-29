@@ -46,11 +46,13 @@ class SessionController extends Controller
         return response()->json([
             'jeton' => (string) $jeton->plainTextToken,
             'personne' => ['identifiant' => (string) $user->identifiant],
+            /** @var list<array{titre: string, chemin: string, actions: list<string>}> */
             'menu' => [[
                 'titre' => 'Studio',
                 'chemin' => '/studio',
                 'actions' => $user->can('create', Reservation::class) ? ['reserver'] : [],
             ]],
+            /** @var list<string> */
             'chemins' => ['/studio'],
         ]);
     }

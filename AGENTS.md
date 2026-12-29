@@ -31,7 +31,7 @@ Un service construit ici est un projet ordinaire de sa pile. Aucun générateur,
 
 ## Contrat
 
-L'outil natif de la pile exporte l'OpenAPI depuis le code. Compare-le au contrat prévu, lis chaque écart, corrige à la source. Ne retouche jamais le fichier exporté. Une fois accepté, c'est lui qui fait foi pour l'écran.
+L'outil natif de la pile exporte l'OpenAPI depuis le code. Compare-le au contrat prévu, lis chaque écart, corrige à la source. Ne retouche jamais le fichier exporté. Il décrit la **forme** des réponses, pas les valeurs du jour : une liste d'une seule entrée reste une liste, sinon l'écran casse à la deuxième. Une fois accepté, c'est lui qui fait foi pour l'écran.
 
 ## Remise
 

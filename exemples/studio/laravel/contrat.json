@@ -219,63 +219,35 @@
                                         },
                                         "menu": {
                                             "type": "array",
-                                            "prefixItems": [
-                                                {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "titre": {
-                                                            "type": "string",
-                                                            "const": "Studio"
-                                                        },
-                                                        "chemin": {
-                                                            "type": "string",
-                                                            "const": "/studio"
-                                                        },
-                                                        "actions": {
-                                                            "anyOf": [
-                                                                {
-                                                                    "type": "array",
-                                                                    "prefixItems": [
-                                                                        {
-                                                                            "type": "string",
-                                                                            "const": "reserver"
-                                                                        }
-                                                                    ],
-                                                                    "minItems": 1,
-                                                                    "maxItems": 1
-                                                                },
-                                                                {
-                                                                    "type": "array",
-                                                                    "items": {
-                                                                        "type": "string"
-                                                                    },
-                                                                    "minItems": 0,
-                                                                    "maxItems": 0
-                                                                }
-                                                            ]
-                                                        }
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "titre": {
+                                                        "type": "string"
                                                     },
-                                                    "required": [
-                                                        "titre",
-                                                        "chemin",
-                                                        "actions"
-                                                    ],
-                                                    "additionalProperties": false
-                                                }
-                                            ],
-                                            "minItems": 1,
-                                            "maxItems": 1
+                                                    "chemin": {
+                                                        "type": "string"
+                                                    },
+                                                    "actions": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "titre",
+                                                    "chemin",
+                                                    "actions"
+                                                ],
+                                                "additionalProperties": false
+                                            }
                                         },
                                         "chemins": {
                                             "type": "array",
-                                            "prefixItems": [
-                                                {
-                                                    "type": "string",
-                                                    "const": "/studio"
-                                                }
-                                            ],
-                                            "minItems": 1,
-                                            "maxItems": 1
+                                            "items": {
+                                                "type": "string"
+                                            }
                                         }
                                     },
                                     "required": [

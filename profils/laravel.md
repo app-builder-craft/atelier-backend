@@ -50,6 +50,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 - `APP_DEBUG=true` montre le SQL et les chemins dans les erreurs JSON. Prouve les refus avec `APP_DEBUG=false`.
 - Dans PostgreSQL, une erreur d'unicité rend la transaction inutilisable. Relis **après** l'avoir annulée.
 - Scramble ne documente la protection que si `security_strategy` est réglé, a besoin de la base migrée, et **ne devine pas** les refus que tu mets en forme toi-même ni ceux d'une transaction. Déclare-les, puis prouve la description : chaque réponse réelle est comparée au contrat exporté.
+- Scramble décrit un tableau écrit en dur comme une suite figée (`prefixItems`, `const`), que l'écran ne sait pas lire. Déclare sa forme juste au-dessus : `/** @var list<array{titre: string, chemin: string}> */`.
 - Une vérification de mot de passe prend près d'une demi-seconde, exprès. `BCRYPT_ROUNDS=4` dans les essais seulement.
 - Pour observer deux verrous, interroge `pg_stat_activity` depuis une troisième connexion.
 - Larastan demande souvent plus de mémoire : `--memory-limit=512M`.
