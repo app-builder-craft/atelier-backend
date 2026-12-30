@@ -149,7 +149,7 @@ Pour T03 et T04, reprendre R06 avec le début de nord-proche rapproché dès la 
 
 ### Simultanéité, perte de réponse et persistance
 
-Dans S01 et S02, les deux requêtes de réservation attendent le verrou du banc avant toute écriture, sur deux connexions indépendantes. G est le membre gagnant de S01 et H l’autre membre. Dans S03 et P01, intercepter puis jeter la réponse produite. P04 provoque l’échec de l’insertion de la trace après celle de la réservation. Le service répond en 500 et l’opération est annulée.
+Dans S01, S02 et S05, les deux requêtes de réservation attendent le verrou du banc avant toute écriture, sur deux connexions indépendantes. G est le membre gagnant de S01 et H l’autre membre. Dans S03 et P01, intercepter puis jeter la réponse produite. P04 provoque l’échec de l’insertion de la trace après celle de la réservation. Le service répond en 500 et l’opération est annulée.
 
 | ID | Acteur | Client | État initial | Appel exact | HTTP | Corps attendu | Seul effet en base |
 |---|---|---|---|---|---|---|---|
@@ -157,6 +157,7 @@ Dans S01 et S02, les deux requêtes de réservation attendent le verrou du banc 
 | S02 | nora deux fois | nord | C04, nord-proche libre, jetons a et b | chacun `POST /reservations {"creneau":"nord-proche"}` simultanément | 200 pour a<br>200 pour b | ConfirmationNord<br>ConfirmationNord | Réservation(nora,nord-proche) une fois |
 | S03 | G | nord | S01, réponse de G perdue | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |
 | S04 | H | nord | S03, session du perdant | `GET /creneaux` | 200 | Autre | = |
+| S05 | noe puis nora | nord | nord-proche libre, nora attend derrière noe, son profil passe à lecteur pendant l’attente | chacun `POST /reservations {"creneau":"nord-proche"}` | 200 pour noe<br>403 pour nora | ConfirmationNord<br>Interdit | Réservation(noe,nord-proche) une fois, rien pour nora |
 | P01 | nora | nord | C04, jeton a, réponse interceptée | `POST /reservations {"creneau":"nord-proche"}` | 200 émis | ConfirmationNord | Réservation(nora,nord-proche) |
 | P02 | nora | nord | P01, jeton a | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |
 | P03 | nora | nord | P01, jeton b | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |

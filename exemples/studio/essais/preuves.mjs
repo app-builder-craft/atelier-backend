@@ -296,37 +296,41 @@ class Studio {
   async apresDebut(creneau) {
     await jusqua(Date.parse(this.debuts[creneau]), 60000)
   }
-  async concurrence(demandes, envoyer = (d, i) => this.envoyer(d, i)) {
+  // Chaque demande part quand la précédente attend déjà. `pendant` agit quand toutes attendent.
+  async concurrence(demandes, envoyer = (d, i) => this.envoyer(d, i), pendant = () => {}) {
     const controle = await pool.connect()
-    let appels
+    const appels = []
     try {
       const table = await relation(controle, this.description.tables.reservations)
       const [{ pid }] = (await controle.query('SELECT pg_backend_pid() AS pid')).rows
       await controle.query('BEGIN')
       await controle.query(`LOCK TABLE ${table} IN SHARE MODE`)
-      appels = Promise.allSettled(demandes.map(envoyer))
-      const borne = performance.now() + 5000
       let pids = []
-      while (pids.length < 2 && performance.now() < borne) {
-        pids = (await pool.query(`
-          WITH RECURSIVE bloques(pid) AS (
-            VALUES ($1::integer)
-            UNION
-            SELECT a.pid FROM pg_stat_activity a JOIN bloques b ON b.pid = ANY(pg_blocking_pids(a.pid))
-            WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
-          )
-          SELECT pid FROM bloques WHERE pid <> $1 ORDER BY pid`, [pid])).rows
-        if (pids.length < 2) await attendre(25)
+      for (const [i, demande] of demandes.entries()) {
+        appels.push(Promise.allSettled([envoyer(demande, i)]))
+        const borne = performance.now() + 5000
+        while (pids.length <= i && performance.now() < borne) {
+          pids = (await pool.query(`
+            WITH RECURSIVE bloques(pid) AS (
+              VALUES ($1::integer)
+              UNION
+              SELECT a.pid FROM pg_stat_activity a JOIN bloques b ON b.pid = ANY(pg_blocking_pids(a.pid))
+              WHERE a.datname = current_database() AND a.wait_event_type = 'Lock'
+            )
+            SELECT pid FROM bloques WHERE pid <> $1 ORDER BY pid`, [pid])).rows
+          if (pids.length <= i) await attendre(25)
+        }
       }
       exige(pids.length === 2, `deux attentes du même verrou requises, ${pids.length} observée(s)`)
       test.info().annotations.push({ type: 'verrous', description: `contrôle ${pid}, clients ${pids.map(p => p.pid).join(', ')}` })
+      await pendant()
     } finally {
       try { await controle.query('ROLLBACK') } finally {
         controle.release()
-        await appels
+        await Promise.all(appels)
       }
     }
-    return (await appels).map(r => {
+    return (await Promise.all(appels)).flat().map(r => {
       if (r.status === 'rejected') throw r.reason
       return r.value
     })

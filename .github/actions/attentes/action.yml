@@ -14,9 +14,7 @@ runs:
         PILE: ${{ inputs.pile }}
       run: |
         GOBIN="$RUNNER_TEMP/bin" go install github.com/oasdiff/oasdiff@v1.46.0
-        # Le nom interne du jeton devient « Jeton » avec les bases. À retirer ensuite.
-        sed 's/"JetonStudio"/"Jeton"/g' "$PILE/contrat.json" > "$RUNNER_TEMP/publie.json"
-        "$RUNNER_TEMP/bin/oasdiff" breaking --fail-on ERR contrat-prevu.yaml "$RUNNER_TEMP/publie.json"
+        "$RUNNER_TEMP/bin/oasdiff" breaking --fail-on ERR contrat-prevu.yaml "$PILE/contrat.json"
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: '26.15.1'
