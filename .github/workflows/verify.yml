@@ -33,7 +33,8 @@ jobs:
         run: |
           set -euo pipefail
           piles=(laravel go aspnet axum)
-          for dossier in exemples/studio/*/; do
+          for dossier in exemples/studio/*/ bases/*/; do
+            [ -d "$dossier" ] || continue
             nom=$(basename "$dossier")
             [[ " essais ${piles[*]} " == *" $nom "* ]] || { echo "::error::Service non déclaré dans verify.yml : $nom"; exit 1; }
           done
@@ -45,11 +46,11 @@ jobs:
           touche() { ! git diff --no-renames --quiet HEAD^1 HEAD -- "$@"; }
           commun=non
           documents=(':(exclude)*.md' ':(exclude).gitignore')
-          services=("${piles[@]/#/:(exclude)exemples/studio/}")
+          services=("${piles[@]/#/:(exclude)exemples/studio/}" "${piles[@]/#/:(exclude)bases/}")
           if touche . "${documents[@]}" "${services[@]}" || touche exemples/studio/ATTENTES.md exemples/studio/BANC.md; then commun=oui; fi
           for pile in "${piles[@]}"; do
             joue=non
-            if [ -d "exemples/studio/$pile" ] && { [ $commun = oui ] || touche "exemples/studio/$pile"; }; then joue=oui; fi
+            if [ -d "exemples/studio/$pile" ] && { [ $commun = oui ] || touche "exemples/studio/$pile" "bases/$pile"; }; then joue=oui; fi
             echo "$pile=$joue" >> "$GITHUB_OUTPUT"
           done
           cat "$GITHUB_OUTPUT"
@@ -70,11 +71,12 @@ jobs:
           extensions: pdo_pgsql, mbstring, dom, curl
           tools: composer:2
           coverage: none
+      - run: exemples/studio/assembler.sh laravel "$RUNNER_TEMP/studio"
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: composer install -n --prefer-dist --no-progress
-        working-directory: exemples/studio/laravel
+        working-directory: ${{ runner.temp }}/studio/laravel
       - name: Contrôler le service
-        working-directory: exemples/studio/laravel
+        working-directory: ${{ runner.temp }}/studio/laravel
         run: |
           export PGHOST="$RUNNER_TEMP/base" DB_CONNECTION=pgsql
           export DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_DATABASE="$PGDATABASE"
@@ -97,9 +99,10 @@ jobs:
         with:
           go-version-file: exemples/studio/go/go.mod
           cache: false
+      - run: exemples/studio/assembler.sh go "$RUNNER_TEMP/studio"
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Contrôler le service
-        working-directory: exemples/studio/go
+        working-directory: ${{ runner.temp }}/studio/go
         run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh make verifier
       - uses: ./.github/actions/attentes
         with:
@@ -121,9 +124,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           global-json-file: exemples/studio/aspnet/global.json
+      - run: exemples/studio/assembler.sh aspnet "$RUNNER_TEMP/studio"
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Contrôler le service
-        working-directory: exemples/studio/aspnet
+        working-directory: ${{ runner.temp }}/studio/aspnet
         run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh ./verifier
       - uses: ./.github/actions/attentes
         with:
@@ -142,13 +146,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - run: exemples/studio/assembler.sh axum "$RUNNER_TEMP/studio"
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Installer Rust et cargo-audit
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
           cargo install cargo-audit --version 0.23.0 --locked
       - name: Contrôler le service
-        working-directory: exemples/studio/axum
+        working-directory: ${{ runner.temp }}/studio/axum
         run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh ./verifier
       - uses: ./.github/actions/attentes
         with:

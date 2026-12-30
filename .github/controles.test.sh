@@ -32,6 +32,8 @@ garde 'un service et le workflow' refuse "$S/go/api.go .github/workflows/verify.
 garde 'un service et la base jetable' refuse "$S/laravel/routes/api.php $S/base-jetable.sh"
 garde 'un service et les données' refuse "$S/aspnet/banc $S/donnees.json"
 garde 'un service nouveau et les essais' refuse "$S/rust/src/main.rs $S/essais/résumé.mjs"
+garde 'une base et le studio qui en vient' accepte "bases/go/main.go $S/go/metier.go"
+garde 'une base et les attentes' refuse "bases/go/main.go $S/ATTENTES.md"
 garde 'un lien symbolique' refuse "$S/go/api.go" 120000
 garde 'un sous-module' refuse 'commun' 160000
 NOMBRE=4000 garde 'une liste incomplète' refuse "$S/go/api.go"
@@ -64,6 +66,8 @@ portee 'essais, nom accentué' 'laravel=oui go=oui aspnet=non axum=non' "$S/essa
 portee 'contrôles' 'laravel=oui go=oui aspnet=non axum=non' '.github/a'
 portee 'service déclaré ajouté' 'laravel=non go=non aspnet=oui axum=non' "$S/aspnet/a"
 portee 'Rust ajouté' 'laravel=non go=non aspnet=non axum=oui' "$S/axum/src/main.rs"
+portee 'base de Go seule' 'laravel=non go=oui aspnet=non axum=non' 'bases/go/main.go'
+portee 'base non déclarée' refus 'bases/inconnu/a'
 portee 'service non déclaré' 'refus' "$S/inconnu/a"
 git checkout -q -B pr main; git rm -rq $S/go; git commit -qm pr; git checkout -q --detach main; git merge -q --no-ff -m fusion pr; : > "$GITHUB_OUTPUT"
 bash "$travail/portee.sh" > /dev/null 2>&1 && obtenu=accepte || obtenu=refus
