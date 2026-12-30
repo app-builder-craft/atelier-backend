@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")"
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo audit
+exporte=$(mktemp "${CARGO_TARGET_DIR:-target}/contrat.XXXXXX")
+trap 'rm -f "$exporte"' EXIT
+cargo run --locked --quiet -- contrat > "$exporte"
+diff -u contrat.json "$exporte"

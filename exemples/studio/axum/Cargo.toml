@@ -1,0 +1,28 @@
+[package]
+name = "studio-lucioles"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+description = "Service fictif de créneaux de studio réservés par client"
+
+[dependencies]
+argon2 = "0.6.0"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "migrate", "time"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+utoipa = { version = "6", features = ["time"] }
+utoipa-axum = "0.3"
+
+[profile.dev]
+debug = false
+incremental = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Le banc exécute aussi le profil dev. Garder le coût réel d’Argon2 praticable.
+[profile.dev.package.argon2]
+opt-level = 3
