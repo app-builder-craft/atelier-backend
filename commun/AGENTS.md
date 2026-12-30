@@ -25,7 +25,7 @@ Pour un ajout, ouvre trois PR.
 - **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure, l'état et le droit qui décident **après** avoir obtenu le verrou.
 - **Une reprise après réponse perdue** retrouve le premier résultat, sans seconde écriture.
 - **La connexion est limitée**, les sessions expirent et se révoquent.
-- Menu, chemins et actions permises viennent du service.
+- Menu, chemins et actions permises viennent du service. Cacher une action à l'écran ne protège rien : c'est le service qui refuse.
 
 ## Preuves
 
