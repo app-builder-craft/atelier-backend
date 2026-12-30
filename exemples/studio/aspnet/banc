@@ -1,0 +1,126 @@
+#!/bin/bash
+set -euo pipefail
+
+racine=$(cd -- "$(dirname -- "$0")" && pwd)
+etat=${STUDIO_BANC_ETAT:-"$racine/.banc"}
+dll="$racine/Studio/bin/Release/net11.0/Studio.dll"
+
+usage() {
+    echo 'Usage : banc demarrer --session <secondes> | preparer [--proche] | profil <identifiant> <profil> | redemarrer | arreter' >&2
+    exit 1
+}
+
+panne() { echo "$*" >&2; exit 1; }
+
+base() { printf '%s\n' "$PGHOST" "$PGPORT" "$PGUSER" "$PGDATABASE"; }
+
+# preparer vide la base : n'accepter que celle que ce banc a démarrée.
+meme_base() {
+    [[ -f "$etat/session" && -f "$etat/base" ]] || panne "Démarrer d'abord le service avec banc demarrer."
+    [[ $(base) == "$(cat "$etat/base")" ]] || panne "La base n'est pas celle que ce banc a démarrée."
+}
+
+actif() {
+    local commande statut
+    kill -0 "$1" 2>/dev/null || return 1
+    if commande=$(ps -p "$1" -o command= 2>/dev/null) && statut=$(ps -p "$1" -o stat= 2>/dev/null); then
+        [[ $commande == *"$dll"* && $commande == *"--urls"* && $statut != Z* ]]
+    fi
+}
+
+arreter() {
+    local pid
+    if [[ -f "$etat/pid" ]]; then
+        read -r pid < "$etat/pid"
+        if actif "$pid"; then
+            kill -TERM "$pid" 2>/dev/null || true
+            for ((i=0; i<50; i++)); do
+                actif "$pid" || break
+                sleep 0.1
+            done
+            if actif "$pid"; then
+                kill -KILL "$pid" 2>/dev/null || true
+                for ((i=0; i<10; i++)); do
+                    actif "$pid" || break
+                    sleep 0.1
+                done
+            fi
+        fi
+        actif "$pid" && panne "Le service ne s’arrête pas (PID $pid)."
+        rm -f -- "$etat/pid"
+    fi
+}
+
+lancer() {
+    local secondes=$1 port adresse pid reponse
+    trap 'arreter' EXIT
+    trap 'exit 1' INT TERM HUP
+    for port in {8160..8169}; do
+        adresse="http://127.0.0.1:$port"
+        nohup dotnet "$dll" --urls "$adresse" --SessionSecondes "$secondes" > "$etat/service.log" 2>&1 < /dev/null &
+        pid=$!
+        printf '%s\n' "$pid" > "$etat/pid"
+        for ((i=0; i<50; i++)); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+                wait "$pid" 2>/dev/null || true
+                break
+            fi
+            if grep -Fq "Now listening on: $adresse" "$etat/service.log"; then
+                reponse=$(curl --noproxy '*' -s --max-time 1 -o /dev/null -w '%{http_code}' "$adresse/creneaux" || true)
+                if [[ $reponse == 401 ]]; then
+                    printf '%s\n' "$secondes" > "$etat/session"
+                    base > "$etat/base"
+                    printf '{"adresses":["%s","%s"],"tables":{"reservations":"reservations","traces":"traces"},"lectures":{"reservations":"SELECT id, client, creneau, personne, date FROM reservations ORDER BY id","traces":"SELECT id, client, creneau, personne, date, reservation FROM traces ORDER BY id"}}\n' "$adresse" "$adresse"
+                    trap - EXIT INT TERM HUP
+                    return 0
+                fi
+            fi
+            sleep 0.1
+        done
+        arreter
+        if ! grep -Eiq 'address already in use|adresse déjà utilisée' "$etat/service.log"; then
+            tail -n 25 "$etat/service.log" >&2
+            panne 'Le service ne répond pas.'
+        fi
+    done
+    panne 'Aucun port disponible entre 8160 et 8169.'
+}
+
+[[ $# -gt 0 ]] || usage
+commande=$1
+shift
+: "${PGHOST:?PGHOST requis}" "${PGPORT:?PGPORT requis}" "${PGUSER:?PGUSER requis}" "${PGDATABASE:?PGDATABASE requis}"
+mkdir -p -- "$etat"
+cd -- "$racine"
+case "$commande" in
+    demarrer)
+        [[ $# == 2 && $1 == --session && $2 =~ ^[1-9][0-9]*$ ]] || usage
+        if [[ -f "$etat/pid" ]] && actif "$(cat "$etat/pid")"; then
+            panne 'Un service tourne déjà dans ce banc.'
+        fi
+        dotnet build Studio -c Release --nologo >&2
+        dotnet "$dll" migrer
+        lancer "$2"
+        ;;
+    preparer)
+        [[ $# == 0 || ( $# == 1 && $1 == --proche ) ]] || usage
+        meme_base
+        dotnet "$dll" preparer "$racine/../donnees.json" "$@"
+        ;;
+    profil)
+        [[ $# == 2 ]] || usage
+        meme_base
+        dotnet "$dll" profil "$@"
+        ;;
+    redemarrer)
+        [[ $# == 0 ]] || usage
+        meme_base
+        arreter
+        lancer "$(cat "$etat/session")"
+        ;;
+    arreter)
+        [[ $# == 0 ]] || usage
+        arreter
+        ;;
+    *) usage ;;
+esac
