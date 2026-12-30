@@ -168,8 +168,7 @@ pub async fn ouvrir(
 ) -> Result<Session, Refus> {
     let identifiant = entree.identifiant.as_bytes();
     verifier_limite(base, identifiant).await?;
-    // PostgreSQL interdit NUL dans text. La limite porte sur tous les octets.
-    let nom = (!entree.identifiant.contains('\0')).then_some(entree.identifiant.as_str());
+    let nom = &entree.identifiant;
     let empreinte: Option<String> =
         sqlx::query_scalar("SELECT mot_de_passe FROM personnes WHERE identifiant = $1")
             .bind(nom)

@@ -1,10 +1,11 @@
 use axum::{
     Extension, Json, Router,
-    extract::{Request, State},
-    http::{HeaderMap, StatusCode, header},
+    extract::{FromRequestParts, Path as AxumPath, Request, State},
+    http::{HeaderMap, StatusCode, header, request::Parts},
     middleware::{Next, from_fn},
     response::{NoContent, Response},
 };
+use serde::de::DeserializeOwned;
 use sqlx::{PgConnection, PgPool};
 use utoipa::openapi::{
     OpenApi, SecurityRequirement, Server,
@@ -24,6 +25,22 @@ pub struct Service {
     pub base: PgPool,
     pub duree_session: i32,
     pub factice: String,
+}
+
+pub struct Path<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for Path<T> {
+    type Rejection = Refus;
+
+    async fn from_request_parts(parts: &mut Parts, etat: &S) -> Result<Self, Refus> {
+        AxumPath::from_request_parts(parts, etat)
+            .await
+            .map(|AxumPath(valeur)| Self(valeur))
+            .map_err(|erreur| match erreur.status() {
+                StatusCode::BAD_REQUEST => Refus::Illisible,
+                _ => Refus::Interne,
+            })
+    }
 }
 
 fn extraire_jeton(entetes: &HeaderMap) -> Option<&str> {
@@ -167,19 +184,16 @@ pub(crate) fn assembler(protegees: OpenApiRouter, publiques: OpenApiRouter) -> (
     contrat.info.contact = None;
     contrat.info.license = None;
     contrat.servers = Some(vec![Server::new(metier::ADRESSE)]);
-    contrat.security = Some(vec![SecurityRequirement::new(
-        metier::SECURITE,
-        [] as [&str; 0],
-    )]);
+    contrat.security = Some(vec![SecurityRequirement::new("Jeton", [] as [&str; 0])]);
     contrat
         .components
         .get_or_insert_default()
         .add_security_scheme(
-            metier::SECURITE,
+            "Jeton",
             SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
         );
     let routeur = routeur
-        .method_not_allowed_fallback(|| async { StatusCode::METHOD_NOT_ALLOWED })
+        .method_not_allowed_fallback(|| async { Refus::Methode })
         .fallback(|| async { Refus::Introuvable });
     (routeur, contrat)
 }

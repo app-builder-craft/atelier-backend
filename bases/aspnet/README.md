@@ -1,53 +1,70 @@
 # Créer un service ASP.NET
 
-Depuis la racine de l’atelier, copier la base suivie par Git dans un dossier neuf.
-
-```sh
-mkdir mon-service
-git archive HEAD:bases/aspnet | tar -x -C mon-service
-cd mon-service
-dotnet --version
-```
-
-Installer le SDK demandé par `global.json`. Préparer une base PostgreSQL jetable et renseigner
-`PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE`. Le banc utilise `curl` et la vérification utilise `jq`.
-Le service écoute sur la boucle locale. `SERVICE_PORT` choisit le port, 8210 par défaut.
+Depuis l’atelier, copier la base avec `mkdir mon-service && git archive HEAD:bases/aspnet | tar -x -C mon-service`.
+Installer le SDK de `global.json`, PostgreSQL, `curl` et `jq`. Configurer une base d’essai jetable.
 
 ## Écrire le métier
 
-1. Dans `Service/Program.cs`, renseigner le nom, l’URL publiée et le préfixe des types de refus.
-   Passer à `Hote.Executer` les routes Minimal APIs du service. Une route exige une session
-   dès sa création. Réserver `AllowAnonymous()` aux opérations explicitement publiques.
-2. Créer un `Droit` par action et indiquer les profils admis. L’appliquer avec
-   `droit.Exiger(route)` pour vérifier le droit avant de lire le corps. Réutiliser les mêmes
-   objets dans les actions des `PageMenu` et dans `Acces` pour masquer une page entière.
-   Lire la personne et le client depuis `HttpContext.Features.Get<Identite>()`.
-3. Mettre les gestionnaires et DTO dans de nouveaux fichiers sous `Service/`. Lire le JSON
-   avec `Corps.Lire<T>` et déclarer `DecrireCorps<T>()` sur la route. Annoter les DTO avec
-   `JsonUnmappedMemberHandling(Disallow)` pour fermer aussi leur schéma OpenAPI.
-   Déclarer chaque refus métier avec `Refus.Motif`, puis le référencer dans `Refus.Resultat`
-   et `DecrireRefus`. Utiliser des sorties typées.
-4. Ajouter les tables dans des migrations SQL numérotées après `001_sessions.sql`.
-   Filtrer les requêtes par client. Pour une écriture susceptible d’attendre un verrou,
-   relire le droit et les données qui décident dans la transaction après le verrou.
-5. Passer la préparation d’essai et les lectures de preuve à `Hote.Executer`.
-   `Preparation.Reinitialiser` réinitialise comptes et tables d’essai dans une transaction.
-   Ajouter les essais métier sous `Service.Tests/`.
+Remplacer `Service/Program.cs` par cet exemple. Le client et la personne viennent de la session.
+Une opération sans droit déclaré est ouverte à **toute** session. Réserver `AllowAnonymous()` aux opérations publiques.
 
-Garder l’hôte, les sessions, les scripts et la migration commune de la copie. Les fichiers
-de versions et de dépendances permettent de restaurer et de construire depuis ce dossier.
+```csharp
+using Atelier;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Npgsql;
+using System.Text.Json.Serialization;
+using static Atelier.Postgres;
+
+var modifier = new Droit("modifier", "responsable");
+var archivee = new Refus.Motif(409, "archivee", "Fiche archivée");
+await Hote.Executer(args, new("Fiches", "https://fiches.example", "urn:fiches"), app =>
+    modifier.Exiger(app.MapPost("/fiches/{id}", Modifier)).DecrireCorps<Modification>().DecrireRefus(
+        Refus.Identification, Refus.Interdit, Refus.Illisible, Refus.Format, Refus.Volumineux,
+        Refus.Invalide, Refus.Introuvable, archivee, Refus.Interne));
+
+async Task<Results<Ok<Fiche>, ProblemHttpResult>> Modifier(string id, HttpContext http, NpgsqlDataSource source, CancellationToken ct)
+{
+    var (corps, refus) = await Corps.Lire<Modification>(http.Request, ct);
+    if (corps?.Titre is not { Length: > 0 }) return Refus.Resultat(refus ?? Refus.Invalide);
+    var identite = http.Features.Get<Identite>()!;
+    await using var c = await source.OpenConnectionAsync(ct);
+    await using var t = await c.BeginTransactionAsync(ct);
+    await using var lire = Sql(c, t, "SELECT archivee FROM fiches WHERE id = $1 AND client = $2 FOR UPDATE", id, identite.Client);
+    var cible = await lire.ExecuteScalarAsync(ct);
+    if (await modifier.Relire(c, t, identite, ct) is { } acces) return Refus.Resultat(acces);
+    if (cible is not bool close) return Refus.Resultat(Refus.Introuvable);
+    if (close) return Refus.Resultat(archivee);
+    await using var ecrire = Sql(c, t, "UPDATE fiches SET titre = $3 WHERE id = $1 AND client = $2", id, identite.Client, corps.Titre);
+    await ecrire.ExecuteNonQueryAsync(ct);
+    await t.CommitAsync(ct);
+    return TypedResults.Ok(new Fiche(id, corps.Titre));
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+record Modification([property: JsonRequired] string Titre);
+record Fiche(string Id, string Titre);
+```
+
+Ajouter `Service/Migrations/002_fiches.sql` avec
+`CREATE TABLE fiches (client text, id text, titre text NOT NULL, archivee boolean NOT NULL DEFAULT false, PRIMARY KEY (client, id));`
+
+Réutiliser le même `Droit` dans les actions des `PageMenu` et dans `Acces` pour filtrer une page.
+Passer le menu, la préparation d’essai et les lectures de preuve à `Hote.Executer`, comme dans le studio.
 
 ## Contrôler
 
-```sh
-./banc demarrer --session 3600
-./banc preparer                 # efface les données de la base d’essai déclarée
-./banc arreter
-dotnet build -t:Rebuild -p:OpenApiGenerateDocumentsOnBuild=true
-./verifier
-```
+`./banc demarrer --session 3600`, `./banc preparer`, puis `./banc arreter`.
+Sur la base seule, se connecter avec `demo` et `EXEMPLE-demo`.
+Exporter avec `dotnet build -t:Rebuild -p:OpenApiGenerateDocumentsOnBuild=true`, puis lancer `./verifier`.
 
-Le banc affiche son adresse. Sans préparation métier, essayer `POST /sessions` avec
-`{"identifiant":"demo","mot_de_passe":"EXEMPLE-demo"}` (JSON), puis `DELETE /sessions`
-avec le jeton Bearer obtenu. Relire l’écart du `contrat.json` produit. `./verifier`
-compare un export temporaire, joue les essais sur PostgreSQL et audite les dépendances.
+## Mettre en ligne
+
+Publier avec `dotnet publish Service -c Release -o publication`.
+Lancer `dotnet publication/Service.dll` avec l’adresse IP `SERVICE_HOTE` voulue, par défaut `127.0.0.1`.
+Régler `SERVICE_PORT` si le port 8210 est pris.
+Renseigner `PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE` pour le compte PostgreSQL du service.
+Au démarrage, les migrations intégrées s’appliquent sous verrou avant l’écoute.
+Provisionner le premier compte dans `personnes` avec son client et son profil,
+et renseigner `mot_de_passe_hash` avec l’empreinte produite par `PasswordHasher<string>`.
+Les commandes d’essai, qui effacent la base, ne marchent que lancées par `banc` : ne livre pas ce script.
+Placer un relais HTTPS devant le service et configurer son URL publique dans `ServicePublie`.

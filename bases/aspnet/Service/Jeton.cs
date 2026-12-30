@@ -26,10 +26,4 @@ internal sealed class Jeton(IOptionsMonitor<AuthenticationSchemeOptions> options
         Claim[] revendications = [new(ClaimTypes.NameIdentifier, identite.Personne), new(ClaimTypes.Role, identite.Profil)];
         return AuthenticateResult.Success(new(new ClaimsPrincipal(new ClaimsIdentity(revendications, Schema)), Schema));
     }
-
-    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
-    {
-        Response.Headers.WWWAuthenticate = Schema;
-        return base.HandleChallengeAsync(properties);
-    }
 }

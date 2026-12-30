@@ -13,7 +13,7 @@
     ],
     "security": [
         {
-            "JetonSession": []
+            "Jeton": []
         }
     ],
     "paths": {
@@ -198,7 +198,7 @@
     },
     "components": {
         "securitySchemes": {
-            "JetonSession": {
+            "Jeton": {
                 "type": "http",
                 "description": "Jeton individuel obtenu par entrer.",
                 "scheme": "bearer"

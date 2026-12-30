@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -56,9 +54,6 @@ func decisionReservation(titulaire, personne string, debut, maintenant time.Time
 }
 
 func (s studio) reserver(ctx context.Context, a acteur, reference string) error {
-	if strings.ContainsRune(reference, 0) {
-		return introuvable // PostgreSQL refuse l'octet nul dans un texte.
-	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
@@ -77,13 +72,8 @@ func (s studio) reserver(ctx context.Context, a acteur, reference string) error 
 		return err
 	}
 
-	// Le profil peut avoir changé pendant l'attente du verrou.
-	droits, err := droitsStudio(ctx, tx, a.identifiant)
-	if err != nil {
+	if err := relireAcces(ctx, tx, a, droitReserver); err != nil {
 		return err
-	}
-	if !slices.Contains(droits, droitReserver) {
-		return interdit
 	}
 
 	// Une seule horloge décide partout, celle de la base, lue après le verrou.

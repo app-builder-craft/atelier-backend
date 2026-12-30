@@ -31,12 +31,13 @@ class SessionController extends Controller
 
         $user = Cache::lock($cle.':verrou', 15)->block(5, function () use ($cle, $identifiant, $motDePasse): User {
             if (RateLimiter::tooManyAttempts($cle, 5)) {
-                abort(429, headers: ['Retry-After' => (string) RateLimiter::availableIn($cle)]);
+                // L’échéance du cache et celle du compteur sont arrondies séparément.
+                abort(429, headers: ['Retry-After' => (string) (RateLimiter::availableIn($cle) + 1)]);
             }
 
-            $user = str_contains($identifiant, "\0") ? null : User::where('identifiant', $identifiant)->first();
+            $user = User::where('identifiant', $identifiant)->first();
             DB::disconnect();
-            $motDePasseValide = strlen($motDePasse) <= 72 && ! str_contains($motDePasse, "\0");
+            $motDePasseValide = strlen($motDePasse) <= 72;
             $valide = Hash::check($motDePasseValide ? $motDePasse : '', $user->password ?? self::MOT_DE_PASSE_INCONNU);
 
             if (! $user || ! $valide || ! $motDePasseValide) {
@@ -48,7 +49,12 @@ class SessionController extends Controller
         });
 
         $duree = (int) config('sanctum.duree_session');
-        $jeton = $user->createToken('session', ['*'], now()->addSeconds($duree));
+        [$user, $jeton] = DB::transaction(function () use ($user, $duree): array {
+            $compte = User::whereKey($user->getKey())->sharedLock()->first();
+            abort_if($compte === null || $compte->password !== $user->password, 401);
+
+            return [$compte, $compte->createToken('session', ['*'], now()->addSeconds($duree))];
+        });
         /** @var list<array{titre: string, chemin: string, actions: list<string>}> $menu */
         $menu = [];
         foreach (config('service.menu', []) as $entree) {

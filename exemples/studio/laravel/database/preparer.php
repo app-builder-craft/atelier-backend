@@ -13,7 +13,7 @@ return static function (array $options): array {
         'profil' => $personne['profil'],
     ], $donnees['personnes']);
 
-    $proche = $options['proche'];
+    $proche = in_array('--proche', $options, true);
 
     return DB::transaction(function () use ($personnes, $donnees, $proche): array {
         DB::table('users')->insert($personnes);

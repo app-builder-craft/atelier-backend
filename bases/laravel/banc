@@ -103,7 +103,7 @@ case "${1:-}" in
         configurer_base
         meme_base
         shift
-        php artisan banc:preparer --no-interaction --no-ansi "$@"
+        php artisan banc:preparer --no-interaction --no-ansi -- "$@"
         ;;
     profil)
         [[ $# == 3 ]] || echec 'Usage : banc profil <identifiant> <profil>'

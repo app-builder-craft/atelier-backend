@@ -13,7 +13,7 @@
     ],
     "security": [
         {
-            "JetonStudio": []
+            "Jeton": []
         }
     ],
     "paths": {
@@ -366,7 +366,7 @@
     },
     "components": {
         "securitySchemes": {
-            "JetonStudio": {
+            "Jeton": {
                 "type": "http",
                 "description": "Jeton individuel obtenu par entrer.",
                 "scheme": "bearer"

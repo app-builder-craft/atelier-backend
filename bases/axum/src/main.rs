@@ -9,7 +9,6 @@ pub mod probleme;
 use std::{
     env,
     io::{self, Write},
-    net::Ipv4Addr,
     process::ExitCode,
 };
 
@@ -36,13 +35,22 @@ async fn executer() -> Result<(), base::Erreur> {
         }
         [commande, duree] if commande == "servir" => servir(duree.parse()?).await?,
         [commande, options @ ..] if commande == "preparer" && options.len() <= 1 => {
+            exiger_banc()?;
             let preparation = metier::preparer(&base::connecter().await?, options.first().map(String::as_str)).await?;
             println!("{preparation}");
         }
         [commande, personne, profil] if commande == "profil" => {
+            exiger_banc()?;
             banc::profil(&base::connecter().await?, personne, profil).await?;
         }
         _ => return Err("Commandes : contrat | servir <secondes> | preparer [variante] | profil <identifiant> <profil>".into()),
+    }
+    Ok(())
+}
+
+fn exiger_banc() -> Result<(), base::Erreur> {
+    if env::var("SERVICE_BANC").as_deref() != Ok("1") {
+        return Err("Cette commande doit être lancée par ./banc.".into());
     }
     Ok(())
 }
@@ -57,7 +65,8 @@ async fn servir(duree_session: i32) -> Result<(), base::Erreur> {
     let port: u16 = env::var("SERVICE_PORT")
         .unwrap_or_else(|_| "8220".into())
         .parse()?;
-    let ecoute = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+    let hote = env::var("SERVICE_HOTE").unwrap_or_else(|_| "127.0.0.1".into());
+    let ecoute = TcpListener::bind((hote.as_str(), port)).await?;
     let adresse = format!("http://{}", ecoute.local_addr()?);
     let (routeur, _) = http::routes();
     let routeur = routeur.layer(Extension(http::Service {

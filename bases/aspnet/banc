@@ -56,7 +56,7 @@ lancer() {
     adresse="http://127.0.0.1:$port"
     trap 'arreter' EXIT
     trap 'exit 1' INT TERM HUP
-    SERVICE_PORT=$port nohup dotnet "$dll" --SessionSecondes "$secondes" > "$etat/service.log" 2>&1 < /dev/null &
+    SERVICE_HOTE=127.0.0.1 SERVICE_PORT=$port nohup dotnet "$dll" --SessionSecondes "$secondes" > "$etat/service.log" 2>&1 < /dev/null &
     pid=$!
     printf '%s\n' "$pid" > "$etat/pid"
     for ((i=0; i<50; i++)); do
@@ -80,6 +80,8 @@ lancer() {
 [[ $# -gt 0 ]] || usage
 commande=$1
 shift
+# Le service refuse ses commandes d'essai hors de ce script.
+export SERVICE_BANC=1
 : "${PGHOST:?PGHOST requis}" "${PGPORT:?PGPORT requis}" "${PGUSER:?PGUSER requis}" "${PGDATABASE:?PGDATABASE requis}"
 mkdir -p -- "$etat"
 cd -- "$racine"
@@ -90,7 +92,6 @@ case "$commande" in
             panne 'Un service tourne déjà dans ce banc.'
         fi
         dotnet build Service -c Release --nologo >&2
-        dotnet "$dll" banc migrer
         lancer "$2" "${SERVICE_PORT:-8210}"
         ;;
     preparer)

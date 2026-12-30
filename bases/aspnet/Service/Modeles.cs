@@ -71,13 +71,23 @@ internal static class Corps
     {
         try
         {
+            if (ContientNul(json))
+                return null;
             var valeur = json.Deserialize<T>(Options);
             return valeur is not null && Validator.TryValidateObject(valeur, new(valeur), null, true)
                 ? valeur : null;
         }
-        catch (JsonException)
+        catch (Exception erreur) when (erreur is JsonException or InvalidOperationException)
         {
             return null;
         }
     }
+
+    private static bool ContientNul(JsonElement json) => json.ValueKind switch
+    {
+        JsonValueKind.String => json.GetString()!.Contains('\0'),
+        JsonValueKind.Object => json.EnumerateObject().Any(p => p.Name.Contains('\0') || ContientNul(p.Value)),
+        JsonValueKind.Array => json.EnumerateArray().Any(ContientNul),
+        _ => false
+    };
 }

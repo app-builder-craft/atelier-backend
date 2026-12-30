@@ -16,8 +16,7 @@ class SessionTest extends TestCase
     {
         parent::setUp();
         self::assertSame('pgsql', DB::connection()->getDriverName());
-        self::assertMatchesRegularExpression('/_tests$/D', DB::scalar('SELECT current_database()'));
-        $this->artisan('migrate:fresh', ['--force' => true])->assertSuccessful();
+        $this->viderBase();
         DB::table('users')->insert([
             'identifiant' => self::ENTREE['identifiant'],
             'password' => Hash::make(self::ENTREE['mot_de_passe']),

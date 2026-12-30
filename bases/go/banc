@@ -53,7 +53,7 @@ demarrer() {
     rm -f "$etat/pret"
     trap 'arreter' EXIT
     trap 'exit 1' HUP INT TERM
-    nohup "$executable" servir --session "$duree" --port "$port" --pret "$etat/pret" \
+    SERVICE_HOTE=127.0.0.1 SERVICE_PORT=$port nohup "$executable" servir --session "$duree" --pret "$etat/pret" \
         </dev/null >"$etat/serveur.log" 2>&1 &
     printf '%s\n' "$!" > "$pidfile"
     i=0
@@ -116,7 +116,7 @@ case $commande in
         ;;
     preparer|profil)
         meme_base
-        exec "$executable" "$commande" "$@"
+        SERVICE_BANC=1 exec "$executable" "$commande" "$@"
         ;;
     arreter)
         [ "$#" -eq 0 ] || erreur "Usage : banc arreter"

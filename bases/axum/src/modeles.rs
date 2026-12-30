@@ -2,6 +2,7 @@ use std::{fmt, marker::PhantomData};
 
 use axum::{
     Json,
+    body::Bytes,
     extract::{FromRequest, Request, rejection::JsonRejection},
     http::{StatusCode, header},
 };
@@ -57,15 +58,47 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for ObjetJson<T> {
         {
             return Err(Refus::Illisible);
         }
-        Json::<Self>::from_request(requete, etat)
-            .await
+        let media = entetes
+            .get(header::CONTENT_TYPE)
+            .and_then(|valeur| valeur.to_str().ok())
+            .and_then(|valeur| valeur.parse::<mime::Mime>().ok())
+            .filter(|media| media.type_() == mime::APPLICATION)
+            .ok_or(Refus::Illisible)?;
+        if media.subtype() != mime::JSON && media.suffix() != Some(mime::JSON) {
+            return Err(Refus::Illisible);
+        }
+        let corps = Bytes::from_request(requete, etat).await.map_err(|erreur| {
+            if erreur.status() == StatusCode::PAYLOAD_TOO_LARGE {
+                Refus::TropGrand
+            } else {
+                Refus::Illisible
+            }
+        })?;
+        if corps.contains(&0) || contient_nul_echappe(&corps) {
+            return Err(Refus::Invalide);
+        }
+        Json::<Self>::from_bytes(&corps)
             .map(|Json(objet)| objet)
             .map_err(|erreur| match erreur {
                 JsonRejection::JsonDataError(_) => Refus::Invalide,
-                _ if erreur.status() == StatusCode::PAYLOAD_TOO_LARGE => Refus::TropGrand,
                 _ => Refus::Illisible,
             })
     }
+}
+
+// Sauter le caractère suivant chaque antislash conserve les antislashs échappés.
+fn contient_nul_echappe(corps: &[u8]) -> bool {
+    let mut octets = corps.iter();
+    while let Some(octet) = octets.next() {
+        match octet {
+            b'\\' if octets.as_slice().starts_with(b"u0000") => return true,
+            b'\\' => {
+                octets.next();
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 #[derive(Serialize, ToSchema)]

@@ -3,22 +3,15 @@
 ## Requêtes et réponses
 
 Axum 0.8 exécute les extracteurs de gauche à droite. Placer les contrôles
-d’accès dans `FromRequestParts` avant l’extracteur qui consomme le corps.
-Pour répondre 204, renvoyer `NoContent` ou `StatusCode::NO_CONTENT`.
-Une fonction qui renvoie `()` produit un 200 vide. Le routage par `get`
-accepte aussi `HEAD` par défaut. Si le contrat l’exclut, vérifier le refus
-et l’en-tête `Allow` sur les autres méthodes.
-[Extracteurs](https://docs.rs/axum/0.8.9/axum/extract/) · [Réponses](https://docs.rs/axum/0.8.9/axum/response/) · [Routage](https://docs.rs/axum/0.8.9/axum/routing/method_routing/)
+d’accès avant l’extracteur qui consomme le corps. Pour répondre 204, utiliser
+`NoContent` ou `StatusCode::NO_CONTENT`. Une fonction qui renvoie `()`
+produit un 200 vide. Axum sert `HEAD` avec `GET`.
+[Extracteurs](https://docs.rs/axum/0.8.9/axum/extract/) · [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.2)
 
-Pour produire des Problem Details, convertir les rejets de `Json` sans
-exposer le diagnostic du parseur. Vérifier `JsonRejection::status()` pour
-conserver le 413 quand la lecture dépasse la [limite de taille](https://docs.rs/axum/0.8.9/axum/extract/struct.DefaultBodyLimit.html).
-`#[serde(deny_unknown_fields)]` refuse les champs inconnus à la lecture,
-mais une structure à champs nommés peut aussi être lue depuis un tableau.
-Si seul un objet est permis, demander `deserialize_map`. Désérialiser
-directement vers la structure permet de repérer les champs répétés avant
-qu’un passage par `serde_json::Value` les fusionne.
-[Désérialisation Serde](https://docs.rs/serde/latest/serde/de/trait.Deserializer.html)
+Utiliser `http::Path` et `ObjetJson` de la base pour bénéficier des refus
+communs. Le contrôle d’objet et `#[serde(deny_unknown_fields)]` s’appliquent
+aussi aux champs imbriqués typés avec `ObjetJson<T>`.
+[Exemple complet](../bases/axum/README.md#modifier-une-cible)
 
 ## Contrat
 

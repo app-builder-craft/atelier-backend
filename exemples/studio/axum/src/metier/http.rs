@@ -8,22 +8,12 @@ use crate::{
     modeles::ObjetJson,
     probleme::{Probleme, Refus},
 };
-use axum::{
-    Extension, Json,
-    http::{StatusCode, header},
-    response::IntoResponse,
-};
-
-pub const CRENEAUX: &str = "/creneaux";
-
-pub async fn lecture_seule() -> impl IntoResponse {
-    (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "GET")])
-}
+use axum::{Extension, Json};
 
 /// Liste les créneaux futurs du seul client de la session.
 ///
 /// Accessible au lecteur. Les paramètres de requête sont ignorés.
-#[utoipa::path(get, path = CRENEAUX,
+#[utoipa::path(get, path = "/creneaux",
     responses(
         (status = 200, description = "Liste éventuellement vide, ordonnée par début.", body = [Creneau]),
         (status = 401, description = "Session absente, inconnue, expirée ou révoquée.", body = Probleme, content_type = "application/problem+json", headers(("WWW-Authenticate" = String, description = "Bearer"))),

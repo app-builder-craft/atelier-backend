@@ -8,6 +8,7 @@ description = "Base de service HTTP avec Axum et PostgreSQL"
 [dependencies]
 argon2 = "0.6.0"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+mime = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "macros", "migrate", "time"] }

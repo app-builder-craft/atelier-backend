@@ -10,12 +10,10 @@ import (
 type definition struct {
 	nom, description, prefixe string
 	serveur                   huma.Server
-	nomJeton                  string
 	operations                func(huma.API, *sql.DB)
 	droits                    func(context.Context, lecteur, string) ([]string, error)
 	menu                      []rubrique
 	motifs                    []motif
-	schema                    string
 	preparer                  func(context.Context, *sql.DB, []string) (any, error)
 	preuves                   map[string]preuve
 }

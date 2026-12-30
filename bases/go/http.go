@@ -1,11 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"log"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,23 @@ type Session struct {
 	Chemins  []string     `json:"chemins" nullable:"false"`
 }
 
+var erreurNul = errors.New("caractère nul dans le JSON")
+
+func decoderCorps(data []byte, cible any) error {
+	if bytes.IndexByte(data, 0) >= 0 {
+		return erreurNul
+	}
+	if bytes.Contains(data, []byte(`\u0000`)) {
+		d := jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+		for jeton, err := d.ReadToken(); err == nil; jeton, err = d.ReadToken() {
+			if jeton.Kind() == '"' && strings.ContainsRune(jeton.String(), 0) {
+				return erreurNul
+			}
+		}
+	}
+	return huma.DefaultJSONFormat.Unmarshal(data, cible)
+}
+
 func refus(err error) error {
 	if m, ok := errors.AsType[motif](err); ok {
 		p := m.probleme(m.statut)
@@ -57,6 +75,11 @@ func personneConnectee(ctx context.Context) acteur {
 }
 
 func droitOperation(op *huma.Operation) string {
+	for cle := range op.Metadata {
+		if cle != "droit" {
+			panic("métadonnée inconnue pour " + op.OperationID + " : " + cle)
+		}
+	}
 	if valeur, existe := op.Metadata["droit"]; existe {
 		droit, ok := valeur.(string)
 		if !ok || droit == "" || publique(op) || projet.droits == nil {
@@ -73,46 +96,40 @@ func publique(op *huma.Operation) bool {
 
 func (s service) autoriser(api huma.API, ctx huma.Context, suivant func(huma.Context)) {
 	op := ctx.Operation()
-	if ctx.Method() != op.Method {
-		// ServeMux étend implicitement GET à HEAD.
-		ctx.SetHeader("Allow", op.Method)
-		huma.WriteErr(api, ctx, http.StatusMethodNotAllowed, "")
-		return
-	}
-	if publique(op) {
+	var autorisations []string
+	ctx.EachHeader(func(nom, valeur string) {
+		if strings.EqualFold(nom, "Authorization") {
+			autorisations = append(autorisations, valeur)
+		}
+	})
+	if len(autorisations) <= 1 && publique(op) {
 		suivant(ctx)
 		return
 	}
 
-	champs := strings.Fields(ctx.Header("Authorization"))
 	err := error(identification)
 	var a acteur
-	if len(champs) == 2 && strings.EqualFold(champs[0], "Bearer") {
-		a, err = s.identifier(ctx.Context(), champs[1])
-	}
-	if err != nil {
-		if errors.Is(err, identification) {
-			ctx.SetHeader("WWW-Authenticate", "Bearer")
-			huma.WriteErr(api, ctx, http.StatusUnauthorized, "")
-		} else {
-			log.Print(err)
-			huma.WriteErr(api, ctx, http.StatusInternalServerError, "")
-		}
-		return
-	}
-	if droit := droitOperation(op); droit != "" {
-		droits, err := projet.droits(ctx.Context(), s.db, a.identifiant)
-		if err != nil {
-			log.Print(err)
-			huma.WriteErr(api, ctx, http.StatusInternalServerError, "")
-			return
-		}
-		if !slices.Contains(droits, droit) {
-			huma.WriteErr(api, ctx, http.StatusForbidden, "")
-			return
+	if len(autorisations) == 1 {
+		champs := strings.Fields(autorisations[0])
+		if len(champs) == 2 && strings.EqualFold(champs[0], "Bearer") {
+			a, err = identifier(ctx.Context(), s.db, empreinte(champs[1]))
 		}
 	}
-	suivant(huma.WithValue(ctx, cleActeur{}, a))
+	if err == nil {
+		err = verifierDroit(ctx.Context(), s.db, a, droitOperation(op))
+	}
+	switch err {
+	case nil:
+		suivant(huma.WithValue(ctx, cleActeur{}, a))
+	case identification:
+		ctx.SetHeader("WWW-Authenticate", "Bearer")
+		huma.WriteErr(api, ctx, http.StatusUnauthorized, "")
+	case interdit:
+		huma.WriteErr(api, ctx, http.StatusForbidden, "")
+	default:
+		log.Print(err)
+		huma.WriteErr(api, ctx, http.StatusInternalServerError, "")
+	}
 }
 
 func apiService(routeur *http.ServeMux, s service) huma.API {

@@ -22,10 +22,4 @@ internal static class Postgres
             commande.Parameters.Add(new NpgsqlParameter { Value = valeur });
         return commande;
     }
-
-    internal static async Task<DateTime> Heure(NpgsqlConnection connexion, NpgsqlTransaction transaction, CancellationToken ct)
-    {
-        await using var commande = Sql(connexion, transaction, "SELECT clock_timestamp()");
-        return (DateTime)(await commande.ExecuteScalarAsync(ct))!;
-    }
 }

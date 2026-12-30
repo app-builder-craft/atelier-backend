@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 pub enum Refus {
     Identification,
     Illisible,
+    Methode,
     TropGrand,
     Invalide,
     Interdit,
@@ -85,7 +86,7 @@ impl IntoResponse for Refus {
     fn into_response(self) -> Response {
         let motif = match self {
             Self::Identification => &IDENTIFICATION,
-            Self::Illisible | Self::TropGrand | Self::Invalide => &INVALIDE,
+            Self::Illisible | Self::Methode | Self::TropGrand | Self::Invalide => &INVALIDE,
             Self::Interdit => &INTERDIT,
             Self::Introuvable => &INTROUVABLE,
             Self::Metier(motif) => motif,
@@ -94,6 +95,7 @@ impl IntoResponse for Refus {
         };
         let (status, title) = match self {
             Self::Illisible => (400, motif.titre),
+            Self::Methode => (405, "Méthode non autorisée"),
             Self::TropGrand => (413, "Corps trop volumineux"),
             _ => (motif.statut, motif.titre),
         };

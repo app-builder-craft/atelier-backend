@@ -2,9 +2,13 @@
 
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\Console\Input\InputOption;
 
-$preparation = Artisan::command('banc:preparer', function (): int {
+// Ces commandes effacent la base : elles n'existent que pour le banc et les essais.
+if (! app()->environment('banc', 'testing')) {
+    return;
+}
+
+Artisan::command('banc:preparer {options?*}', function (): int {
     $statut = $this->callSilently('migrate:fresh', ['--force' => true]);
     if ($statut !== 0) {
         $this->error('La réinitialisation de la base a échoué.');
@@ -12,13 +16,10 @@ $preparation = Artisan::command('banc:preparer', function (): int {
         return $statut;
     }
     $preparer = require database_path('preparer.php');
-    $this->line(json_encode((object) $preparer($this->options()), JSON_THROW_ON_ERROR));
+    $this->line(json_encode((object) $preparer($this->argument('options')), JSON_THROW_ON_ERROR));
 
     return 0;
 });
-foreach (config('service.options_preparation', []) as $option) {
-    $preparation->addOption($option, mode: InputOption::VALUE_NONE);
-}
 
 Artisan::command('banc:profil {identifiant} {profil}', function (): int {
     $modifies = DB::table('users')->where('identifiant', $this->argument('identifiant'))

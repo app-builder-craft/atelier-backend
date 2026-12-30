@@ -19,7 +19,8 @@ internal static class DonneesStudio
         return await Preparation.Reinitialiser(source, donnees.Personnes, "traces, reservations, creneaux",
             async (connexion, transaction) =>
             {
-                var instant = await Heure(connexion, transaction, ct);
+                await using var horloge = Sql(connexion, transaction, "SELECT clock_timestamp()");
+                var instant = (DateTime)(await horloge.ExecuteScalarAsync(ct))!;
                 var debuts = new Dictionary<string, DateTime>();
                 foreach (var creneau in donnees.Creneaux)
                 {

@@ -11,7 +11,6 @@ use crate::{
 pub const NOM: &str = "Service Axum";
 pub const DESCRIPTION: &str = "Sessions locales avec PostgreSQL.";
 pub const ADRESSE: &str = "http://127.0.0.1:8220";
-pub const SECURITE: &str = "Bearer";
 pub const PREFIXE: &str = "urn:service";
 pub const MENU: &[Menu] = &[];
 pub const MOTIFS: &[&Motif] = &[];

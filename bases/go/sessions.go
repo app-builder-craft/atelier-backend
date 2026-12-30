@@ -1,26 +1,26 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"errors"
 	"math"
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-//go:embed migrations/001_sessions.sql
-var schemaSQL string
+//go:embed migrations/*.sql
+var migrations embed.FS
 
 type service struct {
 	db              *sql.DB
@@ -48,16 +48,36 @@ func ouvrirBase(ctx context.Context) (*sql.DB, error) {
 }
 
 func migrer(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
+	fichiers, err := migrations.ReadDir("migrations")
+	if err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	for _, schema := range []string{schemaSQL, projet.schema} {
-		if schema != "" {
-			if _, err := tx.ExecContext(ctx, schema); err != nil {
-				return err
-			}
+	if _, err := tx.ExecContext(ctx, `
+		SELECT pg_advisory_xact_lock(1, 0);
+		CREATE TABLE IF NOT EXISTS migrations (nom text PRIMARY KEY)
+	`); err != nil {
+		return err
+	}
+	for _, fichier := range fichiers {
+		nom := fichier.Name()
+		err := tx.QueryRowContext(ctx, "INSERT INTO migrations VALUES ($1) ON CONFLICT DO NOTHING RETURNING nom", nom).Scan(&nom)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		schema, err := migrations.ReadFile("migrations/" + nom)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, string(schema)); err != nil {
+			return err
 		}
 	}
 	return tx.Commit()
@@ -70,16 +90,14 @@ func empreinteMotDePasse(motDePasse string, sel []byte) ([]byte, error) {
 // Une vérification de mot de passe prend du temps, exprès. Aucune connexion à la
 // base n'est tenue pendant ce calcul : la limite est lue avant, puis relue après.
 func (s service) connecter(ctx context.Context, entree Entree) (Session, error) {
-	if strings.ContainsRune(entree.Identifiant, 0) {
-		return Session{}, identification
-	}
-	if err := compterEchecs(ctx, s.db, entree.Identifiant); err != nil {
+	digest := empreinte(entree.Identifiant)
+	if err := compterEchecs(ctx, s.db, digest[:]); err != nil {
 		return Session{}, err
 	}
 
-	sel, empreinte := make([]byte, 16), make([]byte, sha256.Size)
-	err := s.db.QueryRowContext(ctx, `
-		SELECT sel, empreinte FROM personnes WHERE identifiant = $1`, entree.Identifiant).Scan(&sel, &empreinte)
+	const lireSecret = "SELECT sel, empreinte FROM personnes WHERE identifiant = $1"
+	sel, secret := make([]byte, 16), make([]byte, sha256.Size)
+	err := s.db.QueryRowContext(ctx, lireSecret, entree.Identifiant).Scan(&sel, &secret)
 	connu := err == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Session{}, err
@@ -88,9 +106,9 @@ func (s service) connecter(ctx context.Context, entree Entree) (Session, error) 
 	if err != nil {
 		return Session{}, err
 	}
-	accepte := subtle.ConstantTimeCompare(calcul, empreinte) == 1 && connu
+	accepte := subtle.ConstantTimeCompare(calcul, secret) == 1 && connu
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return Session{}, err
 	}
@@ -99,16 +117,24 @@ func (s service) connecter(ctx context.Context, entree Entree) (Session, error) 
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", entree.Identifiant); err != nil {
 		return Session{}, err
 	}
-	if err := compterEchecs(ctx, tx, entree.Identifiant); err != nil {
+	if err := compterEchecs(ctx, tx, digest[:]); err != nil {
 		return Session{}, err
+	}
+	if accepte {
+		var selActuel, secretActuel []byte
+		err := tx.QueryRowContext(ctx, lireSecret+" FOR SHARE", entree.Identifiant).Scan(&selActuel, &secretActuel)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return Session{}, err
+		}
+		accepte = err == nil && bytes.Equal(sel, selActuel) && subtle.ConstantTimeCompare(secret, secretActuel) == 1
 	}
 	if !accepte {
 		if _, err := tx.ExecContext(ctx, `
 			DELETE FROM echecs_connexion
-			WHERE identifiant = $1 AND date <= clock_timestamp() - interval '1 minute'`, entree.Identifiant); err != nil {
+			WHERE empreinte = $1 AND date <= clock_timestamp() - interval '1 minute'`, digest[:]); err != nil {
 			return Session{}, err
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO echecs_connexion VALUES ($1, clock_timestamp())", entree.Identifiant); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO echecs_connexion VALUES ($1, clock_timestamp())", digest[:]); err != nil {
 			return Session{}, err
 		}
 		if err := tx.Commit(); err != nil {
@@ -118,11 +144,11 @@ func (s service) connecter(ctx context.Context, entree Entree) (Session, error) 
 	}
 
 	jeton := rand.Text()
-	digest := sha256.Sum256([]byte(jeton))
+	jetonHache := empreinte(jeton)
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sessions (jeton, personne, expiration)
 		VALUES ($1, $2, clock_timestamp() + $3::bigint * interval '1 second')`,
-		digest[:], entree.Identifiant, s.sessionSecondes); err != nil {
+		jetonHache[:], entree.Identifiant, s.sessionSecondes); err != nil {
 		return Session{}, err
 	}
 	var droits []string
@@ -157,13 +183,13 @@ type lecteur interface {
 }
 
 // Refuse après cinq échecs dans la dernière minute, avec les secondes à attendre.
-func compterEchecs(ctx context.Context, base lecteur, identifiant string) error {
+func compterEchecs(ctx context.Context, base lecteur, empreinte []byte) error {
 	var nombre int
 	var attente float64
 	err := base.QueryRowContext(ctx, `
 		SELECT count(*), coalesce(extract(epoch FROM min(date) + interval '1 minute' - clock_timestamp()), 0)
 		FROM echecs_connexion
-		WHERE identifiant = $1 AND date > clock_timestamp() - interval '1 minute'`, identifiant).Scan(&nombre, &attente)
+		WHERE empreinte = $1 AND date > clock_timestamp() - interval '1 minute'`, empreinte).Scan(&nombre, &attente)
 	if err != nil || nombre < 5 {
 		return err
 	}
@@ -171,18 +197,45 @@ func compterEchecs(ctx context.Context, base lecteur, identifiant string) error 
 	return huma.ErrorWithHeaders(limite.probleme(limite.statut), http.Header{"Retry-After": {strconv.Itoa(secondes)}})
 }
 
-func (s service) identifier(ctx context.Context, jeton string) (acteur, error) {
-	a := acteur{jeton: sha256.Sum256([]byte(jeton))}
-	err := s.db.QueryRowContext(ctx, `
+func empreinte(texte string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(texte))
+}
+
+func identifier(ctx context.Context, db lecteur, jeton [sha256.Size]byte) (acteur, error) {
+	a := acteur{jeton: jeton}
+	err := db.QueryRowContext(ctx, `
 		SELECT p.identifiant, p.client
 		FROM sessions s
 		JOIN personnes p ON p.identifiant = s.personne
-		WHERE s.jeton = $1 AND s.expiration > statement_timestamp()`, a.jeton[:],
+		WHERE s.jeton = $1 AND s.expiration > clock_timestamp()`, a.jeton[:],
 	).Scan(&a.identifiant, &a.client)
 	if errors.Is(err, sql.ErrNoRows) {
 		return acteur{}, identification
 	}
 	return a, err
+}
+
+// Relit l'accès dans la transaction, après le verrou de la cible.
+func relireAcces(ctx context.Context, tx *sql.Tx, a acteur, droit string) error {
+	actuel, err := identifier(ctx, tx, a.jeton)
+	if err != nil {
+		return err
+	}
+	if actuel != a {
+		return identification
+	}
+	return verifierDroit(ctx, tx, a, droit)
+}
+
+func verifierDroit(ctx context.Context, db lecteur, a acteur, droit string) error {
+	if droit == "" {
+		return nil
+	}
+	droits, err := projet.droits(ctx, db, a.identifiant)
+	if err == nil && !slices.Contains(droits, droit) {
+		return interdit
+	}
+	return err
 }
 
 func (s service) revoquer(ctx context.Context, a acteur) error {

@@ -67,9 +67,6 @@ pub async fn reserver_en_session(
     if demande.creneau.is_empty() {
         return Err(Refus::Invalide);
     }
-    if demande.creneau.contains('\0') {
-        return Err(Refus::Introuvable);
-    }
     let identite = &acces.identite;
     let mut tx = base.begin().await?;
     let debut = sqlx::query_scalar::<_, OffsetDateTime>(

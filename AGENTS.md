@@ -24,10 +24,10 @@ Une base est un projet complet et sans métier : connexion, sessions, droits, me
 
 ## Règles du service
 
-- **Fermé par défaut.** Toute opération exige une session, sauf celles que les attentes disent publiques. Recoupe les routes réelles, l'export et les attentes : aucune route en trop.
+- **Fermé par défaut.** Toute opération exige une session, sauf celles que les attentes disent publiques. Mais sans droit déclaré, elle est ouverte à **toute** session : chaque action a donc, dans les attentes, une ligne où une personne connectée sans ce droit est refusée. Recoupe les routes réelles, l'export et les attentes : aucune route en trop.
 - **Trois questions distinctes, dans cet ordre.** Qui est-ce (401) ? A-t-il le droit de cette action (403) ? Cette cible est-elle à son client (404, comme si elle n'existait pas) ? Voir une liste ne donne pas le droit d'agir dessus.
 - **La personne et le client viennent de la session**, jamais de la demande : ni du corps, ni de l'adresse, ni d'un en-tête. Un relais ou une passerelle placés devant peuvent filtrer des en-têtes ; le service reste sûr sans eux. Filtre aussi les listes. Relis le droit à chaque appel : une session ouverte ne garde pas un droit retiré.
-- **Corps fermé.** Un champ inconnu est refusé (422).
+- **Corps fermé.** Un champ inconnu est refusé (422), à tous les niveaux.
 - **Réponse explicite.** Énumère les champs de sortie. Ne renvoie jamais un enregistrement entier.
 - **Refus au standard RFC 9457** (`application/problem+json`), avec un `type` stable que l'écran peut traduire. Aucun détail interne : requête SQL, chemin de fichier, trace.
 - **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure, l'état et le droit qui décident **après** avoir obtenu le verrou.

@@ -8,17 +8,17 @@ namespace Atelier.Tests;
 [TestClass]
 public sealed class ReservationTests
 {
-    private static readonly Identite Nora = new("nora", "nord", "membre", []);
-    private static readonly Identite Noe = new("noe", "nord", "membre", []);
+    private static readonly Identite Nora = new("nora", "nord", "membre", [1]);
+    private static readonly Identite Noe = new("noe", "nord", "membre", [2]);
     private const string Creneau = "nord-proche";
 
     [TestMethod]
     public void T02_UnDebutEgalALaComparaisonEstFerme()
     {
         var instant = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc);
-        Assert.AreEqual(IssueReservation.Commence, Evaluer(instant, instant, null, Nora.Personne));
-        Assert.AreEqual(IssueReservation.Commence, Evaluer(instant, instant, Noe.Personne, Nora.Personne));
-        Assert.AreEqual(IssueReservation.Confirmee, Evaluer(instant, instant, Nora.Personne, Nora.Personne));
+        Assert.AreEqual(Studio.Commence, Evaluer(instant, instant, null, Nora.Personne));
+        Assert.AreEqual(Studio.Commence, Evaluer(instant, instant, Noe.Personne, Nora.Personne));
+        Assert.IsNull(Evaluer(instant, instant, Nora.Personne, Nora.Personne));
     }
 
     [TestMethod]
@@ -46,10 +46,7 @@ public sealed class ReservationTests
                 await transaction.RollbackAsync(CancellationToken.None);
             }
             var issues = await Task.WhenAll(appels);
-            CollectionAssert.AreEquivalent(new[]
-            {
-                IssueReservation.Confirmee, memePersonne ? IssueReservation.Confirmee : IssueReservation.Occupe
-            }, issues);
+            CollectionAssert.AreEquivalent(new[] { null, memePersonne ? null : Studio.Occupe }, issues);
             Assert.AreEqual("1/1", await Ecritures(source, ct));
         }, ct);
     }
@@ -79,7 +76,7 @@ public sealed class ReservationTests
             {
                 await transaction.RollbackAsync(CancellationToken.None);
             }
-            Assert.AreEqual(IssueReservation.Confirmee, await studio.Reserver(Noe, Creneau, ct));
+            Assert.IsNull(await studio.Reserver(Noe, Creneau, ct));
             Assert.AreEqual("1/1", await Ecritures(source, ct));
         }, ct);
     }
@@ -106,7 +103,7 @@ public sealed class ReservationTests
             {
                 await transaction.RollbackAsync(CancellationToken.None);
             }
-            Assert.AreEqual(IssueReservation.Interdit, await appel);
+            Assert.AreEqual(Refus.Interdit, await appel);
             Assert.AreEqual("0/0", await Ecritures(source, ct));
         }, ct);
     }
@@ -132,6 +129,11 @@ public sealed class ReservationTests
         BaseEssai.AvecSchema(async source =>
         {
             await DonneesStudio.Preparer(source, [], ct);
+            await using var sessions = source.CreateCommand("""
+                INSERT INTO sessions (empreinte, personne, expiration)
+                VALUES ('\x01', 'nora', now() + interval '1 hour'), ('\x02', 'noe', now() + interval '1 hour')
+                """);
+            await sessions.ExecuteNonQueryAsync(ct);
             await essai(source);
         }, ct);
 }

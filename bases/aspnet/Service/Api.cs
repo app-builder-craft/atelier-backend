@@ -24,8 +24,6 @@ internal static class Api
         var (entree, refus) = await Corps.Lire<Entree>(contexte.Request, ct);
         if (entree is null)
             return Refus.Resultat(refus!);
-        if (entree.Identifiant.Contains('\0'))
-            return Refus.Resultat(Refus.Invalide);
         var connexion = await sessions.Entrer(entree, duree.Secondes, ct);
         if (connexion.Session is { } session)
             return TypedResults.Ok(session);
@@ -34,7 +32,6 @@ internal static class Api
             contexte.Response.Headers.RetryAfter = delai.ToString(CultureInfo.InvariantCulture);
             return Refus.Resultat(Refus.TropDeTentatives);
         }
-        contexte.Response.Headers.WWWAuthenticate = Jeton.Schema;
         return Refus.Resultat(Refus.Identification);
     }
 

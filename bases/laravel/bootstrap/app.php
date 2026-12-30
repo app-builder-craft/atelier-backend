@@ -4,6 +4,7 @@ use App\Http\Middleware\CorpsBorne;
 use App\Http\Probleme;
 use App\Providers\AppServiceProvider;
 use Illuminate\Auth\Middleware\Authorize;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -11,6 +12,7 @@ use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Middleware\ValidatePostSize;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 Request::setAllowedHttpMethodOverride([]);
 
@@ -26,5 +28,6 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn () => true);
+        $exceptions->map(LockTimeoutException::class, fn (LockTimeoutException $e) => new TooManyRequestsHttpException(1, previous: $e));
         $exceptions->render(Probleme::rendre(...));
     })->create();

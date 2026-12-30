@@ -4,8 +4,6 @@ using static Atelier.Postgres;
 
 namespace Atelier;
 
-internal enum IssueReservation { Confirmee, Interdit, Introuvable, Commence, Occupe }
-
 internal sealed class Operations(NpgsqlDataSource source)
 {
     public static async Task<Ok<Creneau[]>> Lire(HttpContext contexte, NpgsqlDataSource source, CancellationToken ct) =>
@@ -17,17 +15,10 @@ internal sealed class Operations(NpgsqlDataSource source)
         var (demande, refus) = await Corps.Lire<Demande>(contexte.Request, ct);
         if (demande is null)
             return Refus.Resultat(refus!);
-        if (demande.Creneau.Contains('\0'))
-            return Refus.Resultat(Refus.Invalide);
 
-        return await new Operations(source).Reserver(contexte.Features.Get<Identite>()!, demande.Creneau, ct) switch
-        {
-            IssueReservation.Confirmee => TypedResults.Ok(new Reservation(demande.Creneau, EtatReservation.Moi)),
-            IssueReservation.Interdit => Refus.Resultat(Refus.Interdit),
-            IssueReservation.Introuvable => Refus.Resultat(Studio.Introuvable),
-            IssueReservation.Commence => Refus.Resultat(Studio.Commence),
-            _ => Refus.Resultat(Studio.Occupe)
-        };
+        return await new Operations(source).Reserver(contexte.Features.Get<Identite>()!, demande.Creneau, ct) is { } motif
+            ? Refus.Resultat(motif)
+            : TypedResults.Ok(new Reservation(demande.Creneau, EtatReservation.Moi));
     }
 
     private async Task<Creneau[]> Lister(Identite identite, CancellationToken ct)
@@ -50,7 +41,8 @@ internal sealed class Operations(NpgsqlDataSource source)
         return [.. liste];
     }
 
-    public async Task<IssueReservation> Reserver(Identite identite, string creneau, CancellationToken ct)
+    // Rend le refus, ou rien quand la réservation est confirmée.
+    public async Task<Refus.Motif?> Reserver(Identite identite, string creneau, CancellationToken ct)
     {
         await using var connexion = await source.OpenConnectionAsync(ct);
         await using var transaction = await connexion.BeginTransactionAsync(ct);
@@ -61,22 +53,20 @@ internal sealed class Operations(NpgsqlDataSource source)
             SELECT debut FROM creneaux WHERE client = $1 AND creneau = $2 FOR UPDATE
             """, identite.Client, creneau);
         var cible = await verrouCreneau.ExecuteScalarAsync(ct);
-        await using var droit = Sql(connexion, transaction, """
-            SELECT profil FROM personnes WHERE identifiant = $1 AND client = $2 FOR SHARE
-            """, identite.Personne, identite.Client);
-        if (!Studio.Reserver.Accorde(await droit.ExecuteScalarAsync(ct) as string))
-            return IssueReservation.Interdit;
+        if (await Studio.Reserver.Relire(connexion, transaction, identite, ct) is { } acces)
+            return acces;
         if (cible is not DateTime debut)
-            return IssueReservation.Introuvable;
+            return Studio.Introuvable;
 
         await using var lecture = Sql(connexion, transaction, """
             SELECT personne FROM reservations WHERE client = $1 AND creneau = $2
             """, identite.Client, creneau);
         var titulaire = await lecture.ExecuteScalarAsync(ct) as string;
-        var maintenant = await Heure(connexion, transaction, ct);
-        var issue = Evaluer(debut, maintenant, titulaire, identite.Personne);
-        if (issue is not IssueReservation.Confirmee || titulaire is not null)
-            return issue;
+        await using var horloge = Sql(connexion, transaction, "SELECT clock_timestamp()");
+        var maintenant = (DateTime)(await horloge.ExecuteScalarAsync(ct))!;
+        var refus = Evaluer(debut, maintenant, titulaire, identite.Personne);
+        if (refus is not null || titulaire is not null)
+            return refus;
 
         await using var ajout = Sql(connexion, transaction, """
             INSERT INTO reservations (client, creneau, personne, date) VALUES ($1, $2, $3, $4)
@@ -88,15 +78,15 @@ internal sealed class Operations(NpgsqlDataSource source)
             """, id, identite.Client, creneau, identite.Personne, maintenant);
         await trace.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
-        return IssueReservation.Confirmee;
+        return null;
     }
 
-    internal static IssueReservation Evaluer(DateTime debut, DateTime maintenant, string? titulaire, string personne)
+    internal static Refus.Motif? Evaluer(DateTime debut, DateTime maintenant, string? titulaire, string personne)
     {
         if (titulaire == personne)
-            return IssueReservation.Confirmee;
+            return null;
         if (debut <= maintenant)
-            return IssueReservation.Commence;
-        return titulaire is null ? IssueReservation.Confirmee : IssueReservation.Occupe;
+            return Studio.Commence;
+        return titulaire is null ? null : Studio.Occupe;
     }
 }

@@ -22,9 +22,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE TABLE IF NOT EXISTS echecs_connexion (
-    identifiant text NOT NULL,
+    empreinte bytea NOT NULL,
     date timestamptz NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS echecs_connexion_identifiant_date
-    ON echecs_connexion (identifiant, date);
+CREATE INDEX IF NOT EXISTS echecs_connexion_empreinte_date
+    ON echecs_connexion (empreinte, date);

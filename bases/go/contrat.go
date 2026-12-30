@@ -43,7 +43,14 @@ var (
 
 func init() {
 	projet = definir()
-	huma.NewError = func(statut int, _ string, _ ...error) huma.StatusError {
+	huma.ValidateStrictCasing = true
+	huma.NewError = func(statut int, _ string, details ...error) huma.StatusError {
+		for _, err := range details {
+			// Huma rapporte les erreurs de décodage sous forme de détails HTTP 400.
+			if d, ok := err.(*huma.ErrorDetail); ok && d.Location == "body" && d.Message == erreurNul.Error() {
+				return invalide.probleme(http.StatusUnprocessableEntity)
+			}
+		}
 		for _, m := range []motif{identification, interdit, interne} {
 			if m.statut == statut {
 				return m.probleme(statut)
@@ -61,13 +68,12 @@ func configurationContrat() huma.Config {
 	cfg.OpenAPI.OpenAPI = "3.1.1"
 	cfg.Info.Description = projet.description
 	cfg.Servers = []*huma.Server{&projet.serveur}
-	nomJeton := projet.nomJeton
-	if nomJeton == "" {
-		nomJeton = "Jeton"
-	}
-	cfg.Security = []map[string][]string{{nomJeton: {}}}
+	format := huma.DefaultJSONFormat
+	format.Unmarshal = decoderCorps
+	cfg.Formats = map[string]huma.Format{"application/json": format, "json": format}
+	cfg.Security = []map[string][]string{{"Jeton": {}}}
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		nomJeton: {Type: "http", Scheme: "bearer", Description: "Jeton individuel opaque obtenu par entrer."},
+		"Jeton": {Type: "http", Scheme: "bearer", Description: "Jeton individuel opaque obtenu par entrer."},
 	}
 	cfg.OnAddOperation = []huma.AddOpFunc{decrireReponses}
 	return cfg

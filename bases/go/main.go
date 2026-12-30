@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 )
@@ -26,6 +26,9 @@ func main() {
 func commande(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage : service servir | contrat | preparer | profil")
+	}
+	if (args[0] == "preparer" || args[0] == "profil") && os.Getenv("SERVICE_BANC") != "1" {
+		return fmt.Errorf("%s est réservé à ./banc", args[0])
 	}
 	ctx, annuler := context.WithTimeout(context.Background(), 10*time.Second)
 	defer annuler()
@@ -45,15 +48,14 @@ func commande(args []string) error {
 	case "servir":
 		options := flag.NewFlagSet("servir", flag.ContinueOnError)
 		duree := options.Int("session", 3600, "durée de session en secondes")
-		port := options.Int("port", 8150, "port HTTP sur la boucle locale")
 		pret := options.String("pret", "", "fichier créé après ouverture du port")
 		if err := options.Parse(args[1:]); err != nil {
 			return err
 		}
-		if options.NArg() != 0 || *duree <= 0 || *port < 1 || *port > 65535 {
-			return errors.New("usage : service servir [--session secondes] [--port port]")
+		if options.NArg() != 0 || *duree <= 0 {
+			return errors.New("usage : service servir [--session secondes]")
 		}
-		return servir(ctx, *duree, *port, *pret)
+		return servir(ctx, *duree, *pret)
 	case "preparer":
 		db, err := ouvrirBase(ctx)
 		if err != nil {
@@ -92,7 +94,7 @@ func commande(args []string) error {
 	}
 }
 
-func servir(demarrage context.Context, duree, port int, pret string) error {
+func servir(demarrage context.Context, duree int, pret string) error {
 	arret, fermer := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer fermer()
 
@@ -113,7 +115,8 @@ func servir(demarrage context.Context, duree, port int, pret string) error {
 		IdleTimeout:       30 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return arret },
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(port))
+	adresse := net.JoinHostPort(cmp.Or(os.Getenv("SERVICE_HOTE"), "127.0.0.1"), cmp.Or(os.Getenv("SERVICE_PORT"), "8150"))
+	listener, err := net.Listen("tcp", adresse)
 	if err != nil {
 		return err
 	}

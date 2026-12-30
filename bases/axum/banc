@@ -70,8 +70,9 @@ demarrer() {
     cp "$cible/debug/service-axum" "$binaire.nouveau"
     mv -f "$binaire.nouveau" "$binaire"
     SERVICE_PORT=${SERVICE_PORT:-8220}
-    export SERVICE_PORT
-    printf '%s\n' "$duree" "$PGHOST" "$PGPORT" "$PGUSER" "$PGDATABASE" "$SERVICE_PORT" > "$etat/reglages"
+    SERVICE_HOTE=${SERVICE_HOTE:-127.0.0.1}
+    export SERVICE_PORT SERVICE_HOTE
+    printf '%s\n' "$duree" "$PGHOST" "$PGPORT" "$PGUSER" "$PGDATABASE" "$SERVICE_PORT" "$SERVICE_HOTE" > "$etat/reglages"
     nohup "$binaire" servir "$duree" </dev/null > "$etat/annonce" 2> "$etat/service.log" &
     pid=$!
     printf '%s\n' "$pid" > "$pidfile"
@@ -122,7 +123,7 @@ case "$1" in
         [ "$PGHOST" = "$hote" ] && [ "$PGPORT" = "$port" ] &&
             [ "$PGUSER" = "$utilisateur" ] && [ "$PGDATABASE" = "$base" ] ||
             echouer 'La base demandée diffère de celle du banc démarré.'
-        "$binaire" "$@"
+        SERVICE_BANC=1 "$binaire" "$@"
         ;;
     demarrer)
         [ "$#" -eq 3 ] && [ "$2" = --session ] || echouer 'Usage : ./banc demarrer --session <secondes>'
@@ -139,6 +140,7 @@ case "$1" in
             IFS= read -r PGUSER
             IFS= read -r PGDATABASE
             IFS= read -r SERVICE_PORT
+            IFS= read -r SERVICE_HOTE || SERVICE_HOTE=127.0.0.1
         } < "$etat/reglages"
         arreter
         demarrer

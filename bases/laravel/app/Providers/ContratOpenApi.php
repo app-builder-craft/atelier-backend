@@ -39,7 +39,7 @@ class ContratOpenApi
 
     public static function documenter(OpenApi $api): void
     {
-        $api->secure(SecurityScheme::http('bearer')->as(config('service.schema_bearer', 'JetonSession'))
+        $api->secure(SecurityScheme::http('bearer')->as('Jeton')
             ->setDescription('Jeton individuel obtenu par entrer.'));
 
         $schema = $api->components->addSchema('Probleme', Schema::fromType((new ObjectType)

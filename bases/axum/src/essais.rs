@@ -156,3 +156,72 @@ async fn session_puis_droit_avant_le_corps() -> Result<(), Erreur> {
     })
     .await
 }
+
+#[tokio::test]
+async fn objets_imbriques_et_refus_communs() -> Result<(), Erreur> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Corps {
+        objets: Vec<ObjetJson<Champ>>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Champ {
+        nom: String,
+    }
+    let publiques = OpenApiRouter::new().route(
+        "/cibles/{id}",
+        post(
+            |http::Path(id): http::Path<String>, ObjetJson(corps): ObjetJson<Corps>| async move {
+                Json((
+                    id,
+                    corps
+                        .objets
+                        .into_iter()
+                        .map(|objet| objet.0.nom)
+                        .collect::<Vec<_>>(),
+                ))
+            },
+        ),
+    );
+    let (routeur, _) = http::assembler(OpenApiRouter::new(), publiques);
+    for (corps, statut) in [
+        (r#"{"objets":[{"nom":"a"}]}"#, 200),
+        (r#"{"objets":[{"nom":"\\u0000"}]}"#, 200),
+        (r#"{"objets":[{"nom":"\u0000"}]}"#, 422),
+        (r#"{"objets":[{"nom":"\\\u0000"}]}"#, 422),
+        (r#"{"objets":[{"\u0000":"a"}]}"#, 422),
+        ("{\"objets\":[{\"nom\":\"\0\"}]}", 422),
+        (r#"{"objets":[["a"]]}"#, 422),
+    ] {
+        let requete = Request::post("/cibles/a")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(corps))?;
+        let reponse = routeur.clone().oneshot(requete).await?;
+        assert_eq!(reponse.status(), statut, "{corps:?}");
+    }
+    let reponse = routeur
+        .clone()
+        .oneshot(Request::post("/cibles/%FF").body(Body::empty())?)
+        .await?;
+    assert_eq!(reponse.status(), 400);
+    assert_eq!(
+        reponse.headers()[header::CONTENT_TYPE],
+        "application/problem+json"
+    );
+    let reponse = routeur
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/sessions")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(reponse.status(), 405);
+    assert_eq!(
+        reponse.headers()[header::CONTENT_TYPE],
+        "application/problem+json"
+    );
+    assert_eq!(reponse.headers()[header::ALLOW], "DELETE,POST");
+    Ok(())
+}

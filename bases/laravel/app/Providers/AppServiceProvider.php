@@ -6,6 +6,7 @@ use App\Models\PersonalAccessToken;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
 
@@ -30,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        DB::prohibitDestructiveCommands(! $this->app->environment('banc', 'testing'));
         JsonResource::withoutWrapping();
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
     }

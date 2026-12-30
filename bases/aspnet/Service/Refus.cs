@@ -45,6 +45,8 @@ internal static class Refus
 
         public ValueTask WriteAsync(ProblemDetailsContext context)
         {
+            if (context.ProblemDetails.Status == 401)
+                context.HttpContext.Response.Headers.WWWAuthenticate = Jeton.Schema;
             context.ProblemDetails.Type = $"{service.Prefixe}:{context.ProblemDetails.Type}";
             return new(context.HttpContext.Response.WriteAsJsonAsync(context.ProblemDetails,
                 options: null, contentType: "application/problem+json", cancellationToken: context.HttpContext.RequestAborted));

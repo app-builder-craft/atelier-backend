@@ -28,7 +28,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 | Créer le projet | `composer create-project laravel/laravel`, puis `php artisan install:api` |
 | Session Bearer | Sanctum, middleware `auth:sanctum` |
 | Droit par action | Policy et `can` ; `denyAsNotFound()` pour la cible d'un autre client |
-| Saisie validée | Form Request. Pour un corps fermé, voir plus bas |
+| Saisie validée | Form Request `CorpsFerme` de la base |
 | Forme des refus | `withExceptions()` dans `bootstrap/app.php` |
 | Sortie explicite | API Resource |
 | Écritures liées | `DB::transaction` et contrainte unique dans la migration |
@@ -44,7 +44,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 - Sanctum : les jetons **n'expirent pas** par défaut (`expiration`, en minutes, ou `expiresAt` à la création), chaque lecture écrit `last_used_at` si on le laisse faire, et la garde `web` passe avant le Bearer. Pour un service en Bearer seul, `'guard' => []`.
 - Une session valide ne vaut pas un droit : sans Policy appelée, tout connecté peut agir.
 - `authorize()` d'un Form Request passe avant la validation. Garde cet ordre : le refus de droit ne dépend pas de la saisie.
-- `failOnUnknownFields()` laisse passer `_token`, `_method` et tout champ `*_confirmation`, et un Form Request mélange le corps et l'adresse. Pour un corps vraiment fermé, valide seulement `$this->json()->all()` et compare toi-même ses clés à celles de `rules()`.
+- `failOnUnknownFields()` laisse passer `_token`, `_method` et tout champ `*_confirmation`, et un Form Request mélange le corps et l'adresse. La base valide le JSON seul et vérifie les clés imbriquées avec les règles développées par Laravel.
 - Le format de date par défaut perd les fractions de seconde. Écris-le quand un début ou une échéance compte.
 - Une relation chargée part dans la réponse d'un modèle sérialisé.
 - `TrimStrings` retire les espaces autour des chaînes et `ConvertEmptyStringsToNull` change `""` en `null`. Seuls `password`, `current_password` et `password_confirmation` échappent au premier. Un mot de passe sous un autre nom se déclare avec `TrimStrings::except()`.

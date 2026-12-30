@@ -1,45 +1,85 @@
 # Créer un service Axum
 
-Copie ce dossier dans un répertoire neuf. Lance les commandes depuis la copie.
-Rustup lit `rust-toolchain.toml`. Garde un dossier `target` par copie : Cargo
-confondrait deux copies qui partagent leur `CARGO_TARGET_DIR`.
-Utilise PostgreSQL 16 avec `pgcrypto` et une base jetable. Renseigne
-`PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE`.
-Le banc écoute en local sur `SERVICE_PORT` (8220 par défaut).
+Copie ce dossier avec un dossier `target` propre. Renseigne `NOM`, `DESCRIPTION`,
+`ADRESSE` (l’URL publiée) et `PREFIXE` dans `src/metier.rs`.
+Le premier routeur de `metier::routes` exige une session. Une opération sans
+droit déclaré est ouverte à **toute** session. Le second routeur reçoit les
+opérations publiques, annotées avec `security()`.
 
-1. Dans `src/metier.rs`, renseigne le nom, la description, l’adresse publiée
-   et le préfixe des refus. `SECURITE` nomme le schéma Bearer publié.
-   Ajoute tes modules Rust sous `src/metier/`.
-2. Déclare les opérations avec `#[utoipa::path]` et monte-les avec `routes!`.
-   Le premier routeur de `metier::routes` exige une session pour chaque
-   opération. Le second reçoit les opérations explicitement publiques,
-   annotées avec `security()`. Dans les gestionnaires protégés,
-   `Extension<Acces>` donne la personne et le client vérifiés.
-3. Déclare les droits `Droit { chemin, action }` et applique
-   `route_layer(from_fn_with_state(droit, autoriser))` aux opérations
-   concernées. Le droit est relu avant le corps. Réutilise le chemin et l’action dans `MENU`.
-   En base, chaque profil accorde des chemins et des actions, visibles dans
-   la réponse de connexion selon ces mêmes droits.
-4. Utilise `ObjetJson<T>` et `#[serde(deny_unknown_fields)]` sur les entrées
-   JSON. Ajoute les motifs métier à `MOTIFS` et renvoie `Refus::Metier`
-   avec la même déclaration. Documente les statuts et les schémas dans
-   les annotations. Filtre les lectures par le client de la session.
-   Pour une écriture, appelle `acces.relire(&mut tx)` après avoir acquis
-   les verrous métier et avant de décider ou d’écrire.
-5. Ajoute tes migrations SQL après `0001_sessions.sql`. Dans `preparer`,
-   fournis les comptes fictifs et les noms de tes tables à réinitialiser,
-   puis pose tes données dans la transaction rendue par `Comptes::preparer`.
-   Utilise les requêtes SQLx `query` et `query_as` avec paramètres liés.
-   Dans `PREUVES`, associe les noms des tables à leurs requêtes de lecture.
+## Modifier une cible
 
-Garde les modules de session, de routage, de refus, de validation et les
-scripts communs en place. Après une modification du contrat, génère le
-fichier publié avec `cargo run --locked --quiet -- contrat > contrat.json`.
-Installe `cargo-audit`, puis lance `./verifier` pour contrôler le format,
-Clippy, les essais PostgreSQL, l’audit et l’égalité avec l’export temporaire.
+Place ce code dans `src/metier/cible.rs`. Dans `src/metier.rs`, ajoute
+`mod cible;`, monte `cible::routes()` en premier dans le couple de routeurs
+et déclare `&cible::FERMEE` dans `MOTIFS`. Accorde le chemin `/cibles` et
+l’action `renommer` aux profils concernés et réutilise-les dans `MENU`.
 
-Sur la base jetable, lance `./banc demarrer --session 3600`, puis
-`./banc preparer`. Connecte-toi par `POST /sessions` avec
-`{"identifiant":"lecteur","mot_de_passe":"EXEMPLE-lecteur"}` sur la base
-vierge de métier. `DELETE /sessions` attend le jeton Bearer.
-Termine avec `./banc arreter`.
+Dans `preparer`, passe `&["cibles"]` à `Comptes::preparer` pour réinitialiser
+la table avec le reste des données d’essai. Ajoute une migration avec
+`CREATE TABLE cibles (client text REFERENCES clients, id text, ouverte boolean NOT NULL DEFAULT true, nom text NOT NULL, PRIMARY KEY (client, id));`
+
+```rust
+use axum::{Extension, Json, middleware::from_fn_with_state};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use crate::{base::Droit, http::{Acces, Path, Service, autoriser},
+    modeles::ObjetJson, probleme::{Motif, Probleme, Refus}};
+
+pub const FERMEE: Motif = Motif::new("fermee", 409, "Cible fermée");
+const RENOMMER: Droit = Droit { chemin: "/cibles", action: "renommer" };
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct Nom { valeur: String }
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct Demande { #[schema(value_type = Nom)] nom: ObjetJson<Nom> }
+
+pub fn routes() -> OpenApiRouter {
+    OpenApiRouter::new().routes(routes!(renommer))
+        .route_layer(from_fn_with_state(RENOMMER, autoriser))
+}
+
+#[utoipa::path(post, path = "/cibles/{id}", params(("id" = String, Path)), request_body = Demande,
+    responses((status = 200, body = Nom), (status = 401, body = Probleme, content_type = "application/problem+json", headers(("WWW-Authenticate" = String))),
+    (status = 400, body = Probleme, content_type = "application/problem+json"), (status = 403, body = Probleme, content_type = "application/problem+json"),
+    (status = 404, body = Probleme, content_type = "application/problem+json"), (status = 409, body = Probleme, content_type = "application/problem+json"),
+    (status = 413, body = Probleme, content_type = "application/problem+json"), (status = 422, body = Probleme, content_type = "application/problem+json"),
+    (status = 500, body = Probleme, content_type = "application/problem+json")))]
+async fn renommer(Extension(s): Extension<Service>, Extension(a): Extension<Acces>,
+    Path(id): Path<String>, ObjetJson(d): ObjetJson<Demande>) -> Result<Json<Nom>, Refus> {
+    let client = &a.identite.client;
+    let mut tx = s.base.begin().await?;
+    let ouverte: Option<bool> = sqlx::query_scalar("SELECT ouverte FROM cibles WHERE client = $1 AND id = $2 FOR UPDATE")
+        .bind(client).bind(&id).fetch_optional(&mut *tx).await?;
+    a.relire(&mut tx).await?;
+    if !ouverte.ok_or(Refus::Introuvable)? { return Err(Refus::Metier(&FERMEE)); }
+    sqlx::query("UPDATE cibles SET nom = $3 WHERE client = $1 AND id = $2")
+        .bind(client).bind(&id).bind(&d.nom.0.valeur).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(d.nom.0))
+}
+```
+
+`http::Path` convertit les rejets Axum au format commun. `params` publie le
+paramètre dans le contrat. `ObjetJson<Nom>` exige aussi un objet pour
+`nom` et `value_type` publie son schéma. Ajoute tes données fictives avec
+`Comptes::preparer`, puis tes lectures du banc dans `PREUVES`.
+
+Sur une base jetable, lance `./banc demarrer --session 3600`, puis
+`./banc preparer`. La base vierge crée `lecteur` (`EXEMPLE-lecteur`).
+Termine avec `./banc arreter`. Exporte avec
+`cargo run --locked --quiet -- contrat > contrat.json`, puis lance
+`./verifier` avec `cargo-audit` installé.
+
+## Mettre en ligne
+
+Compile avec `cargo build --release --locked`.
+Renseigne `PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE` pour PostgreSQL 16 avec `pgcrypto`.
+Lance le binaire avec `servir 3600` pour une durée de session d’une heure.
+Les migrations s’appliquent au démarrage, avant l’écoute.
+Sur la base migrée, insère le premier client et son profil, puis la personne qui les référence.
+Dans `personnes.mot_de_passe`, stocke une empreinte PHC Argon2id avec un sel aléatoire.
+`SERVICE_HOTE` vaut `127.0.0.1` par défaut et `SERVICE_PORT` vaut `8220`.
+Place un relais HTTPS devant l’adresse d’écoute et publie son URL dans `ADRESSE`.
+Livre le binaire seul. Garde le script `banc` et les comptes fictifs pour les essais.
+Les commandes `preparer` et `profil` sont réservées au banc.

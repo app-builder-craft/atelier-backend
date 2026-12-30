@@ -19,4 +19,18 @@ class User extends Authenticatable
     public $timestamps = false;
 
     protected $hidden = ['password'];
+
+    /** À appeler dans la transaction, après le verrou de la cible. */
+    public function relireAcces(string $droit): self
+    {
+        $jeton = $this->currentAccessToken();
+        abort_unless($jeton instanceof PersonalAccessToken, 401);
+
+        $compte = self::whereKey($this->getKey())->sharedLock()->first();
+        $session = $compte?->tokens()->whereKey($jeton->getKey())->sharedLock()->first();
+        abort_if($session === null || $session->expires_at?->isPast(), 401);
+        abort_if($compte->withAccessToken($session)->cannot($droit), 403);
+
+        return $compte;
+    }
 }

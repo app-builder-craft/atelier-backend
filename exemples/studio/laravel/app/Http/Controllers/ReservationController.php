@@ -9,7 +9,6 @@ use App\Models\User;
 use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 
 class ReservationController extends Controller
 {
@@ -23,7 +22,6 @@ class ReservationController extends Controller
         /** @var User $user */
         $user = $request->user();
         $reference = (string) $request->validated('creneau');
-        abort_if(str_contains($reference, "\0"), 404);
 
         DB::transaction(function () use ($user, $reference): void {
             $creneau = Creneau::query()
@@ -32,8 +30,7 @@ class ReservationController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // Le droit a pu être retiré pendant l’attente du verrou.
-            Gate::forUser($user->refresh())->authorize('reserver');
+            abort_unless($user->relireAcces('reserver')->client === $creneau->client, 404);
 
             $reservation = $creneau->reservation()->first();
             if ($reservation?->user_id === $user->id) {

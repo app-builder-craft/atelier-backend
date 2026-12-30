@@ -514,7 +514,7 @@
       }
     },
     "securitySchemes": {
-      "JetonStudio": {
+      "Jeton": {
         "type": "http",
         "scheme": "bearer"
       }
@@ -522,7 +522,7 @@
   },
   "security": [
     {
-      "JetonStudio": []
+      "Jeton": []
     }
   ]
 }

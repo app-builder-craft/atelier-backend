@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -21,7 +23,18 @@ internal static class Hote
     {
         if (args is not ["banc", .. var commande])
         {
-            await Construire(args, service, routes, menu).RunAsync();
+            await using var app = Construire(args, service, routes, menu);
+            // La compilation lance aussi ce programme, sans base, pour exporter le contrat.
+            if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
+                await Preparation.Migrer(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
+            await app.RunAsync();
+            return;
+        }
+
+        if (Environment.GetEnvironmentVariable("SERVICE_BANC") != "1")
+        {
+            Console.Error.WriteLine("Lancer cette commande avec le script banc.");
+            Environment.ExitCode = 1;
             return;
         }
 
@@ -43,9 +56,6 @@ internal static class Hote
             var ct = delai.Token;
             switch (commande)
             {
-                case ["migrer"]:
-                    await Preparation.Migrer(source, ct);
-                    break;
                 case ["preparer", .. var options]:
                     var resultat = await (preparer ?? Preparation.Exemple)(source, options, ct);
                     Console.WriteLine(JsonSerializer.Serialize(resultat));
@@ -73,8 +83,13 @@ internal static class Hote
             ApplicationName = typeof(Hote).Assembly.GetName().Name
         });
         var port = int.Parse(builder.Configuration["SERVICE_PORT"] ?? "8210", CultureInfo.InvariantCulture);
-        builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = Corps.TailleMaximale);
-        builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+        var hote = IPAddress.Parse(builder.Configuration["SERVICE_HOTE"] ?? "127.0.0.1");
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Limits.MaxRequestBodySize = Corps.TailleMaximale;
+            options.Listen(hote, port);
+        });
         var secondes = int.Parse(builder.Configuration["SessionSecondes"] ?? "3600", CultureInfo.InvariantCulture);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(secondes);
         builder.Services.AddSingleton(new DureeSession(secondes));

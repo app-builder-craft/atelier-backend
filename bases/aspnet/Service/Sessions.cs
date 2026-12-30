@@ -19,11 +19,12 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
     // tenue pendant ce calcul : la limite est lue avant, puis relue avant d'écrire.
     public async Task<Connexion> Entrer(Entree entree, int sessionSecondes, CancellationToken ct)
     {
+        var cle = Empreinte(entree.Identifiant);
         string hash;
         bool existe;
         await using (var lecture = await source.OpenConnectionAsync(ct))
         {
-            if (await Attente(lecture, null, entree.Identifiant, ct) is { } attente)
+            if (await Attente(lecture, null, cle, ct) is { } attente)
                 return new(null, attente);
             await using var commande = Sql(lecture, null,
                 "SELECT mot_de_passe_hash FROM personnes WHERE identifiant = $1", entree.Identifiant);
@@ -40,16 +41,20 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
         await using (var verrou = Sql(connexion, transaction,
             "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", entree.Identifiant))
             await verrou.ExecuteNonQueryAsync(ct);
-        if (await Attente(connexion, transaction, entree.Identifiant, ct) is { } delai)
+        if (await Attente(connexion, transaction, cle, ct) is { } delai)
             return new(null, delai);
-        if (!accepte)
+        await using var relire = Sql(connexion, transaction, """
+            SELECT profil FROM personnes WHERE identifiant = $1 AND mot_de_passe_hash = $2 FOR SHARE
+            """, entree.Identifiant, hash);
+        var profil = accepte ? await relire.ExecuteScalarAsync(ct) as string : null;
+        if (profil is null)
         {
             await using var echec = Sql(connexion, transaction, """
-                INSERT INTO echecs_connexion (identifiant, instants) VALUES ($1, ARRAY[clock_timestamp()])
-                ON CONFLICT (identifiant) DO UPDATE SET instants = ARRAY(
+                INSERT INTO echecs_connexion (empreinte, instants) VALUES ($1, ARRAY[clock_timestamp()])
+                ON CONFLICT (empreinte) DO UPDATE SET instants = ARRAY(
                     SELECT i FROM unnest(echecs_connexion.instants) AS i
                     WHERE i > clock_timestamp() - make_interval(secs => $2) ORDER BY i) || clock_timestamp()
-                """, entree.Identifiant, (double)FenetreSecondes);
+                """, cle, (double)FenetreSecondes);
             await echec.ExecuteNonQueryAsync(ct);
             await transaction.CommitAsync(ct);
             return new(null);
@@ -59,9 +64,8 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
         await using var creation = Sql(connexion, transaction, """
             INSERT INTO sessions (empreinte, personne, expiration)
             VALUES ($1, $2, clock_timestamp() + make_interval(secs => $3))
-            RETURNING (SELECT profil FROM personnes WHERE identifiant = $2)
             """, Empreinte(jeton), entree.Identifiant, (double)sessionSecondes);
-        var profil = (string)(await creation.ExecuteScalarAsync(ct))!;
+        await creation.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
         var pages = menu.Where(page => page.Acces?.Accorde(profil) != false)
             .Select(page => new EntreeMenu(page.Titre, page.Chemin,
@@ -70,14 +74,14 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
     }
 
     // Secondes à attendre après cinq échecs dans la dernière minute, sinon rien.
-    private static async Task<int?> Attente(NpgsqlConnection connexion, NpgsqlTransaction? transaction, string identifiant, CancellationToken ct)
+    private static async Task<int?> Attente(NpgsqlConnection connexion, NpgsqlTransaction? transaction, byte[] cle, CancellationToken ct)
     {
         await using var commande = Sql(connexion, transaction, """
             SELECT ceil(extract(epoch FROM min(i) + make_interval(secs => $2) - clock_timestamp()))::integer
             FROM echecs_connexion, unnest(instants) AS i
-            WHERE identifiant = $1 AND i > clock_timestamp() - make_interval(secs => $2)
+            WHERE empreinte = $1 AND i > clock_timestamp() - make_interval(secs => $2)
             HAVING count(*) >= $3
-            """, identifiant, (double)FenetreSecondes, LimiteEchecs);
+            """, cle, (double)FenetreSecondes, LimiteEchecs);
         return await commande.ExecuteScalarAsync(ct) is int secondes ? Math.Max(1, secondes) : null;
     }
 

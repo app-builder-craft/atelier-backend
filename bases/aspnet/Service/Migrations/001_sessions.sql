@@ -13,6 +13,6 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE TABLE IF NOT EXISTS echecs_connexion (
-    identifiant text PRIMARY KEY,
+    empreinte bytea PRIMARY KEY,
     instants timestamptz[] NOT NULL DEFAULT '{}'
 );
