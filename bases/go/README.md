@@ -3,7 +3,7 @@
 À la racine du dépôt, crée un service dans un dossier neuf.
 
 ```sh
-cp -R bases/go /chemin/vers/un/dossier-neuf
+./creer.sh go /chemin/vers/un/dossier-neuf
 cd /chemin/vers/un/dossier-neuf
 go mod edit -module exemple.org/mon-service
 ```

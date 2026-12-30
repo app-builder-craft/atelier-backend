@@ -1,6 +1,6 @@
 # Créer un service ASP.NET
 
-Depuis l’atelier, lancer `cp -R bases/aspnet ../mon-service`.
+Depuis l’atelier, lancer `./creer.sh aspnet ../mon-service`.
 Installer le SDK de `global.json`, PostgreSQL, `curl` et `jq`. Configurer une base d’essai jetable.
 
 ## Écrire le métier
