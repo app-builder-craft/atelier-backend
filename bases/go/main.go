@@ -108,7 +108,8 @@ func servir(demarrage context.Context, duree int, pret string) error {
 	}
 
 	routeur := http.NewServeMux()
-	apiService(routeur, service{db: db, sessionSecondes: duree})
+	signaux := nouveauxSignaux()
+	apiService(routeur, service{db: db, sessionSecondes: duree, signaux: signaux})
 	serveur := &http.Server{
 		Handler:           routeur,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -127,6 +128,7 @@ func servir(demarrage context.Context, duree int, pret string) error {
 		}
 	}
 
+	go signaux.ecouter(arret)
 	fini := make(chan error, 1)
 	go func() { fini <- serveur.Serve(listener) }()
 	select {

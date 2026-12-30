@@ -9,6 +9,20 @@ Une opération sans droit déclaré est ouverte à **toute** session. Pour une o
 `nullable:"false"` décrit une tranche de réponse comme un tableau qui ne peut pas valoir `null`.
 Déclare les routes avec `huma.Register` : `api.Adapter().Handle` peut monter une route qui échappe à l’export.
 
+## Actualiser le menu et les droits
+
+`GET /sessions` relit la session courante. Si la projection est inchangée, `If-None-Match` reçoit un 304. `GET /sessions/signal` demande une relecture à l’ouverture et après les changements validés en base. Les deux opérations prennent le jeton Bearer en en-tête. La durée de session reste celle de la connexion.
+
+Pour couper un compte, passe `personnes.active` à `false`. Les opérations protégées et la connexion le refusent. Les changements de personne, de session et de profil déclenchent déjà une invalidation. Si tes droits ou ton menu dépendent d’une autre table, ajoute dans une migration un déclencheur par instruction :
+
+```sql
+CREATE TRIGGER signal_droits
+    AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON droits
+    FOR EACH STATEMENT EXECUTE FUNCTION signaler_sessions();
+```
+
+Prévois une connexion PostgreSQL d’écoute par instance, en plus du pool normal. Pour le flux, désactive la mise en tampon, le cache et la compression du relais nginx, utilise HTTP/1.1 vers Go et règle `proxy_read_timeout 45s`. Le navigateur peut multiplexer ses requêtes via HTTP/2 devant le relais.
+
 ## Modifier une cible
 
 Copie ce fichier Go et branche `operations: operationsCarnet`, `motifs: []motif{noteAbsente, noteFermee}` et une fonction `droits` de signature `func(context.Context, lecteur, string) ([]string, error)` qui accorde `modifierNote` selon le profil courant. Pour publier `/notes#modifier`, ajoute `menu: []rubrique{{titre: "Notes", chemin: "/notes", actions: []string{modifierNote}}}` à `definir`. Ajoute à `migrations/` un fichier numéroté avec `CREATE TABLE notes (id bigint PRIMARY KEY, client text NOT NULL REFERENCES clients, titre text NOT NULL, fermee boolean NOT NULL DEFAULT false);`.
