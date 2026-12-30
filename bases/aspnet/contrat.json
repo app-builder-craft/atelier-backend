@@ -169,6 +169,215 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Instantane"
+        ],
+        "description": "Relit la projection de la session présentée.",
+        "operationId": "relireSession",
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Projection"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "ETag": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identification requise (urn:service:identification)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Schéma Bearer.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne (urn:service:erreur-interne)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "x-session-refresh": {
+          "pollIntervalSeconds": 5,
+          "signalOperationId": "signalSession"
+        }
+      }
+    },
+    "/sessions/signal": {
+      "get": {
+        "tags": [
+          "Instantane"
+        ],
+        "description": "Flux SSE relis sans donnée. Battement 15 s, durée maximale 5 min, quatre flux par personne et par instance.",
+        "operationId": "signalSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identification requise (urn:service:identification)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Schéma Bearer.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Trop de flux (urn:service:trop-de-flux)",
+            "headers": {
+              "Retry-After": {
+                "description": "Secondes avant un nouvel essai.",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:service:trop-de-flux"
+                      ],
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne (urn:service:erreur-interne)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Signal indisponible (urn:service:signal-indisponible)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "urn:service:signal-indisponible"
+                      ],
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -261,6 +470,32 @@
           }
         }
       },
+      "Projection": {
+        "required": [
+          "personne",
+          "menu",
+          "chemins"
+        ],
+        "type": "object",
+        "properties": {
+          "personne": {
+            "$ref": "#/components/schemas/Personne"
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntreeMenu"
+            }
+          },
+          "chemins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "Session": {
         "required": [
           "jeton",
@@ -309,6 +544,9 @@
   "tags": [
     {
       "name": "Api"
+    },
+    {
+      "name": "Instantane"
     }
   ]
 }

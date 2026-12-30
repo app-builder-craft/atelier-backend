@@ -18,6 +18,12 @@ internal sealed record Session(
     [property: JsonRequired] string[] Chemins);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record Projection(
+    [property: JsonRequired] Personne Personne,
+    [property: JsonRequired] EntreeMenu[] Menu,
+    [property: JsonRequired] string[] Chemins);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record Personne([property: JsonRequired, MinLength(1)] string Identifiant);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
