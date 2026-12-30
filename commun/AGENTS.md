@@ -6,7 +6,7 @@ Enregistre d’abord le dépôt livré tel quel avec `git add . && git commit -m
 
 La demande tient en une phrase du propriétaire. Ajoute une ligne par exemple dans `attentes/ATTENTES.md`. Donne un identifiant stable, l’acteur, son client, l’état initial, l’appel exact, la réponse et l’effet en base. Écris autant de cas interdits que permis, avec au moins un refus pour une personne connectée sans le droit de chaque action. Nomme chaque opération publique et son exemple dans la section prévue.
 
-Le propriétaire relit une page, `attentes/A-RELIRE.md`, sans mot technique : ce que chacun peut faire, ce qui est toujours refusé, qui connaît quoi, et ce que **personne** ne pourra faire depuis l’application. Montre-lui chaque choix fait à sa place qui change son usage, avec ta recommandation.
+Le propriétaire relit une page, `attentes/A-RELIRE.md`, sans mot technique : ce que chacun peut faire, ce qui est toujours refusé, qui connaît quoi, et ce que **personne** ne pourra faire depuis l’application. Ce que l’application fait, c’est lui qui le décide. Quand son besoin ne dit pas un point qui change son usage, montre-lui le choix avec ta recommandation, au lieu de trancher en silence.
 
 Fais relire et geler les attentes et le contrat prévu avant d’écrire le métier. Celui qui écrit les essais ne lit pas le service. Celui qui écrit le service ne lit pas les essais. Corrige une attente ambiguë dans une PR séparée du service.
 
@@ -27,7 +27,6 @@ Pour un ajout, ouvre trois PR.
 - **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure, l'état et le droit qui décident **après** avoir obtenu le verrou.
 - **Une reprise après réponse perdue** retrouve le premier résultat, sans seconde écriture. `PUT` et `DELETE` se rejouent par nature (RFC 9110). Réserve une clé de reprise aux créations qu’aucune contrainte unique ne protège.
 - **La connexion est limitée**, les sessions expirent et se révoquent.
-- **Seul son titulaire choisit et connaît un mot de passe.** Celui qui crée un compte, ou répond à un oubli, reçoit une seule fois un code imprévisible, à usage unique et de courte durée, à remettre à la personne. Elle choisit alors son mot de passe, 15 caractères au moins sans règle de composition (NIST SP 800-63B). Elle peut le changer en donnant l’actuel. Tout remplacement ferme ses autres sessions.
 - Menu, chemins et actions permises viennent du service. Cacher une action à l'écran ne protège rien : c'est le service qui refuse.
 
 ## Preuves
