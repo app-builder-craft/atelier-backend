@@ -1,6 +1,11 @@
 # Service Laravel
 
-Installe PHP 8.6 avec `pdo_pgsql`, Composer et PostgreSQL 19, puis lance `composer install`.
+Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 19, puis lance `composer install`.
+
+Le banc reste sur PHP 8.5. Le serveur intégré de PHP 8.6 renvoie un 413 HTML
+dès que le corps dépasse `post_max_size`. C18 exige la réponse
+`application/problem+json` de Laravel pour le corps JSON trop grand.
+[Serveur intégré de PHP 8.6.1](https://github.com/php/php-src/blob/php-8.6.1/sapi/cli/php_cli_server.c)
 
 ## Écrire le métier
 
