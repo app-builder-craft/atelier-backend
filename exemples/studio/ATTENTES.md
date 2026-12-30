@@ -167,3 +167,12 @@ Dans S01, S02 et S05, les deux requêtes de réservation attendent le verrou du 
 | P07 | nora | nord | P01, service redémarré, jeton a | `GET /creneaux` | 200 | Moi | =, réservation et trace d’origine toujours uniques |
 | P08 | nora | nord | P07, jeton b | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |
 | P09 | noe | nord | P07 | `POST /reservations {"creneau":"nord-proche"}` | 409 | Occupe | = |
+
+## Opérations publiques
+
+- `POST /sessions` (C01)
+
+## Opérations ouvertes à toute session
+
+- `GET /creneaux` (L01)
+- `DELETE /sessions` (D01)

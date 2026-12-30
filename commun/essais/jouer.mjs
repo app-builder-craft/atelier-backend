@@ -2,15 +2,14 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { resolve } from 'node:path'
-import { parseArgs } from 'node:util'
 import { banc, commande, donnees, service } from './banc.mjs'
+import { aVenir, ids, internes } from './attentes.mjs'
 
 const debut = performance.now()
 const dossier = fileURLToPath(new URL('.', import.meta.url))
-const travail = await mkdtemp('/tmp/studio-http-')
+const travail = await mkdtemp('/tmp/service-http-')
 const rapport = travail + '/bilan.json'
-let postgres, pile, processus, interruption
+let postgres, demarre, processus, interruption
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     interruption = signal
@@ -27,7 +26,7 @@ function erreur(message) {
   console.error(message)
 }
 
-async function bilan(attendus) {
+async function bilan(attendus, internes) {
   const resultat = JSON.parse(await readFile(rapport, 'utf8'))
   const essais = []
   function lire(suite) {
@@ -37,7 +36,7 @@ async function bilan(attendus) {
   resultat.suites.forEach(lire)
   const declares = new Map()
   for (const spec of essais) {
-    const id = spec.title.match(/^([A-Z]\d{2})\s/)?.[1]
+    const id = spec.title.match(/^([A-Z][0-9]{2,})\s/)?.[1]
     if (!attendus.includes(id)) erreur(`BILAN INVALIDE · essai inattendu · ${spec.title}`)
     declares.set(id, [...(declares.get(id) ?? []), ...spec.tests])
   }
@@ -52,6 +51,11 @@ async function bilan(attendus) {
     else if (essai.results.length > 1 || passage?.retry > 0) anomalie = 'rejoué'
     else if (essai.expectedStatus === 'skipped' || passage?.status === 'skipped') anomalie = 'sauté'
     else if (essai.expectedStatus !== 'passed' || !['passed', 'failed'].includes(passage?.status)) anomalie = 'interrompu ou marqué en échec'
+    if (aVenir.includes(id)) {
+      const tenue = !anomalie && passage.status === 'passed'
+      console.log(`${id} · à venir · ${tenue ? 'déjà tenue : retirez la marque dans une PR de règles' : anomalie ?? 'pas encore tenue'}`)
+      continue
+    }
     if (anomalie) {
       erreur(`BILAN INVALIDE · ${id} · ${anomalie}`)
       continue
@@ -63,7 +67,7 @@ async function bilan(attendus) {
     }
     joues++
     for (const a of passage.annotations ?? []) {
-      if (a.type === 'verrous' && ['S01', 'S02', 'S05'].includes(id) || a.type === 'trace' && id === 'P04') {
+      if (a.type === 'preuve') {
         console.log(`${id} · ${a.description}`)
       }
     }
@@ -71,21 +75,16 @@ async function bilan(attendus) {
     else erreur(`${id} · ${messages.some(m => m.includes('REFUS MANQUÉ')) ? 'REFUS MANQUÉ' : 'ATTENTE MANQUÉE'}\n${messages.join('\n')}`)
   }
   for (const e of resultat.errors) erreur(`PANNE DU BANC · ${e.message}`)
-  console.log(`${joues}/${attendus.length} joués, ${reussis} réussis · T02 est interne à la pile (hors bilan HTTP).`)
+  const exiges = attendus.length - aVenir.length
+  console.log(`${joues}/${exiges} joués, ${reussis} réussis sur ${exiges}${aVenir.length ? ` · ${aVenir.length} à venir` : ''}`)
+  if (internes.length) console.log(`Essais internes (hors bilan HTTP) · ${internes.join(', ')}`)
 }
 
 try {
-  const { values } = parseArgs({ options: { pile: { type: 'string' } } })
-  if (!/^[a-z][a-z0-9-]*$/.test(values.pile ?? '')) throw new Error('Indiquer --pile <nom>.')
-  const source = await readFile(new URL('../ATTENTES.md', import.meta.url), 'utf8')
-  const lignes = [...source.matchAll(/^\|\s*([A-Z]\d{2})\s*\|([^\n]+)/gm)]
-  const ids = lignes.map(ligne => ligne[1])
-  if (ids.length < 2 || ids.length !== new Set(ids).size ||
-      !lignes.some(([, id, suite]) => id === 'T02' && suite.includes('essai interne'))) {
-    throw new Error('ATTENTES.md · liste vide, doublon ou T02 interne absent')
-  }
-  process.env.STUDIO_BANC = resolve(process.env.STUDIO_BANC ?? resolve(dossier, '..', values.pile, 'banc'))
-  process.env.STUDIO_ETAT = travail + '/service.json'
+  if (process.argv.length !== 2) throw new Error('Usage : bun run test')
+  if (!ids.length || ids.length !== new Set(ids).size) throw new Error('ATTENTES.md · liste vide ou doublon')
+  process.env.SERVICE_BANC = fileURLToPath(new URL('../banc', import.meta.url))
+  process.env.SERVICE_ETAT = travail + '/service.json'
   if (!process.env.PGHOST) {
     if (!/PostgreSQL\) 16\./.test(await commande('initdb', ['--version']))) {
       throw new Error('Placer les binaires PostgreSQL 16 dans le PATH')
@@ -98,7 +97,7 @@ try {
       '-o', `-k ${travail} -p ${process.env.PGPORT} -c listen_addresses=`, 'start'])
   }
   if (interruption) throw new Error(interruption)
-  pile = true
+  demarre = true
   await service('demarrer', donnees.dureeSessionSecondes)
   if (interruption) throw new Error(interruption)
   processus = spawn(process.execPath, ['node_modules/@playwright/test/cli.js', 'test'], {
@@ -106,13 +105,13 @@ try {
     env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: rapport },
   })
   const [code] = await once(processus, 'exit')
-  await bilan(ids.filter(id => id !== 'T02'))
-  if (code !== 0) process.exitCode = 1
+  await bilan(ids.filter(id => !internes.includes(id)), internes)
+  if (code !== 0 && !aVenir.length) process.exitCode = 1
 } catch (e) {
   erreur(e.message.startsWith('PANNE DU BANC') ? e.message : `PANNE DU BANC · ${e.message}`)
 } finally {
   let arrete = true
-  if (pile) await banc('arreter').catch(e => erreur(e.message))
+  if (demarre) await banc('arreter').catch(e => erreur(e.message))
   if (postgres) await commande('pg_ctl', ['-D', postgres, '-t', '15', '-m', 'fast', '-w', 'stop']).catch(e => {
     arrete = false
     erreur(e.message)

@@ -1,0 +1,1 @@
+import './attentes-communes.mjs'

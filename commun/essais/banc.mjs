@@ -4,8 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 const executer = promisify(execFile)
-export const donnees = JSON.parse(readFileSync(new URL('../donnees.json', import.meta.url), 'utf8'))
-export const etat = () => JSON.parse(readFileSync(process.env.STUDIO_ETAT, 'utf8'))
+export const donnees = JSON.parse(readFileSync(new URL('../attentes/donnees.json', import.meta.url), 'utf8'))
+export const etat = () => JSON.parse(readFileSync(process.env.SERVICE_ETAT, 'utf8'))
 
 export async function commande(programme, args, options = {}) {
   try {
@@ -16,8 +16,9 @@ export async function commande(programme, args, options = {}) {
 }
 
 export async function banc(...args) {
-  const fichier = process.env.STUDIO_BANC
-  const sortie = await commande(fichier, args, { cwd: dirname(fichier) })
+  const fichier = process.env.SERVICE_BANC
+  const sortie = await commande(fichier, args, { cwd: dirname(fichier),
+    timeout: args[0] === 'demarrer' ? 120000 : 25000 })
   try {
     return sortie.trim() ? JSON.parse(sortie) : undefined
   } catch {
@@ -29,17 +30,12 @@ export async function service(action, duree) {
   const description = await banc(action, ...(action === 'demarrer' ? ['--session', String(duree)] : []))
   if (description?.adresses?.length !== 2 ||
       !description.adresses.every(a => /^https?:\/\/[^?#]+[^/?#]$/.test(a)) ||
-      !['reservations', 'traces'].every(cle => description.tables?.[cle] && description.lectures?.[cle])) {
+      !description.tables || !description.lectures ||
+      !Object.keys(description.tables).every(cle => typeof description.lectures[cle] === 'string' &&
+        description.lectures[cle].trim() && typeof description.tables[cle] === 'string') ||
+      Object.keys(description.tables).length !== Object.keys(description.lectures).length) {
     throw new Error('PANNE DU BANC · description du service incomplète')
   }
-  for (const adresse of new Set(description.adresses)) {
-    try {
-      const reponse = await fetch(adresse + '/creneaux', { redirect: 'manual', signal: AbortSignal.timeout(3000) })
-      await reponse.body?.cancel()
-    } catch (e) {
-      throw new Error(`PANNE DU BANC · ${adresse} ne répond pas · ${e.message}`)
-    }
-  }
-  writeFileSync(process.env.STUDIO_ETAT, JSON.stringify({ ...description, duree }))
+  writeFileSync(process.env.SERVICE_ETAT, JSON.stringify({ ...description, duree }))
   return description
 }

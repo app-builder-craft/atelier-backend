@@ -28,7 +28,7 @@ jobs:
           # La liste des fichiers suit la PR, l'arbre suit un commit : exiger qu'ils parlent du même.
           test "$(gh api "repos/$DEPOT/pulls/$NUMERO" --jq .head.sha)" = "$TETE"
           jq -rn --argjson nombre "$NOMBRE" --slurpfile fichiers fichiers.json --slurpfile arbre arbre.json '
-            def juge: test("^(\\.github/|exemples/studio/(essais/|ATTENTES\\.md$|BANC\\.md$|contrat-prevu\\.yaml$|donnees\\.json$|base-jetable\\.sh$|assembler\\.sh$))");
+            def juge: test("^(\\.github/|commun/|creer\\.sh$|exemples/studio/(essais/|ATTENTES\\.md$|BANC\\.md$|contrat-prevu\\.yaml$|donnees\\.json$|assembler\\.sh$)|bases/[^/]+/(\\.github/|attentes/|essais/))");
             def service: test("^(exemples/studio|bases)/[^/]+/") and (juge | not);
             def liste: map(tojson) | join(", "); # un nom étrange reste sur une ligne
             $fichiers[0] as $f | $arbre[0] as $a
@@ -38,8 +38,8 @@ jobs:
             | [$touches[] | . as $dossier | select([$a.tree[].path | startswith($dossier)] | any | not)] as $retires
             | [$chemins[] | select(service) | select(. as $c | [$retires[] | . as $d | $c | startswith($d)] | any | not)] as $services
             | [$a.tree[] | select(.mode == "120000" or .mode == "160000") | .path] as $liens
-            | [$f[] | select(.filename == "exemples/studio/ATTENTES.md") | (.patch // "") | split("\n")[]
-               | select(test("^-\\| [A-Z][0-9]{2} \\|")) | .[3:6]] as $retirees
+            | [$f[] | select(.filename | endswith("/ATTENTES.md")) | (.patch // "") | split("\n")[]
+               | select(test("^-\\| [A-Z][0-9]{2,} \\|")) | split(" ")[1]] as $retirees
             | (if ($f | length) != $nombre or $a.truncated then "refus\tListe de fichiers incomplète : la PR est trop grande pour être contrôlée." else empty end),
               (if ($liens | length) > 0 then "refus\tLien symbolique ou sous-module interdit : \($liens | liste)" else empty end),
               (if ($juges | length) > 0 and ($services | length) > 0

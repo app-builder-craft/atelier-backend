@@ -1,6 +1,6 @@
-# Banc commun Laravel et Huma
+# Banc du Studio des lucioles
 
-Les essais démarrent une base PostgreSQL 16 jetable, puis pilotent la pile par un seul fichier exécutable, `banc`, à la racine du service (`exemples/studio/<pile>/banc`). À côté, `contrat.json` est la description OpenAPI exportée par l’outil de la pile, sans retouche. Chaque réponse doit respecter ce contrat et le contrat prévu. Rien d’autre n’est commun.
+Les essais démarrent une base PostgreSQL 16 jetable, puis pilotent la pile par un seul fichier exécutable, `banc`, à la racine du service assemblé. À côté, `contrat.json` est la description OpenAPI exportée par l’outil de la pile, sans retouche. Chaque réponse doit respecter ce contrat et le contrat prévu.
 
 ## Commandes de la pile
 

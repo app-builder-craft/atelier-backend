@@ -1,5 +1,5 @@
 {
-  "name": "studio-essais-http",
+  "name": "service-essais-http",
   "private": true,
   "packageManager": "bun@1.4.4",
   "scripts": { "test": "node jouer.mjs" },

@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
-  testMatch: 'studio.spec.mjs',
+  testMatch: 'service.spec.mjs',
   workers: 1,
   retries: 0,
   repeatEach: 1,
@@ -9,5 +9,5 @@ export default defineConfig({
   timeout: 85000,
   globalTimeout: 360000,
   reporter: [['json']],
-  outputDir: process.env.STUDIO_ETAT ? new URL('./sorties', `file://${process.env.STUDIO_ETAT}`).pathname : undefined,
+  outputDir: process.env.SERVICE_ETAT ? new URL('./sorties', `file://${process.env.SERVICE_ETAT}`).pathname : undefined,
 })

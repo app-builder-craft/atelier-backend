@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { once } from 'node:events'
-import { dirname, resolve } from 'node:path'
-import { randomBytes } from 'node:crypto'
 import { setTimeout as attendre } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { test as playwright } from '@playwright/test'
@@ -10,25 +8,26 @@ import Ajv2020 from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import { parse } from 'yaml'
 import pg from 'pg'
+import { ouvertes } from './attentes.mjs'
 import { banc, donnees, etat, service } from './banc.mjs'
 
 // Chaque réponse respecte le contrat gelé et celui que la pile publie pour l'écran.
 const contrats = {
-  prevu: parse(readFileSync(new URL('../contrat-prevu.yaml', import.meta.url), 'utf8')),
-  exporte: JSON.parse(readFileSync(resolve(dirname(process.env.STUDIO_BANC), 'contrat.json'), 'utf8')),
+  prevu: parse(readFileSync(new URL('../attentes/contrat-prevu.yaml', import.meta.url), 'utf8')),
+  publie: JSON.parse(readFileSync(new URL('../contrat.json', import.meta.url), 'utf8')),
 }
 const ajv = addFormats(new Ajv2020())
-const adresse = nom => `https://studio-lucioles.example/${nom}`
+const adresse = nom => `https://contrats.example/${nom}`
 const local = (nom, schema) => JSON.parse(JSON.stringify(schema, (cle, valeur) => cle === '$ref'
   ? adresse(nom) + valeur.replace('#/components/schemas/', '#/$defs/') : valeur))
 for (const [nom, contrat] of Object.entries(contrats)) {
-  ajv.addSchema({ $defs: local(nom, contrat.components.schemas) }, adresse(nom))
+  ajv.addSchema({ $defs: local(nom, contrat.components?.schemas ?? {}) }, adresse(nom))
 }
 const validateurs = new Map()
-const pool = new pg.Pool({ connectionTimeoutMillis: 3000, statement_timeout: 8000, lock_timeout: 6500,
-  application_name: 'studio-essais', idleTimeoutMillis: 1000 })
-const fictif = 'studio-jeton-inconnu'
-const personnes = Object.fromEntries(donnees.personnes.map(p => [p.identifiant, p]))
+export const pool = new pg.Pool({ connectionTimeoutMillis: 3000, statement_timeout: 8000, lock_timeout: 6500,
+  application_name: 'service-essais', idleTimeoutMillis: 1000 })
+const fictif = 'service-jeton-inconnu'
+export const personnes = Object.fromEntries(donnees.personnes.map(p => [p.identifiant, p]))
 const interne = /\b(?:SQLSTATE|stack\s*trace|traceback|check_violation|select\s+.+\s+from|insert\s+into|delete\s+from|update\s+\S+\s+set)\b|(?:\bat\s+[^\n]+:\d+:\d+|\b[A-Z]:\\|\/(?:Users|home|var|tmp|app|srv|opt|etc)\/|\.[a-z]{1,8}:\d+)/i
 
 function exige(ok, message, categorie = 'ATTENTE MANQUÉE') {
@@ -47,68 +46,80 @@ function verifierEnsemble(...verifications) {
   if (erreurs.length) throw new AggregateError(erreurs, erreurs.map(e => e.message).join('\n'))
 }
 
-export const test = playwright.extend({
-  proche: [false, { option: true }],
-  studio: async ({ proche }, utiliser) => {
-    const description = etat()
-    const jetons = new Set([fictif])
-    const avant = (await banc('preparer', ...(proche ? ['--proche'] : []))) ?? {}
-    const t = Date.parse(avant.instant)
-    panne(Number.isFinite(t) && Math.abs(Date.now() - t) < 10000, 'instant de préparation')
-    for (const c of donnees.creneaux) {
-      const minutes = proche && c.creneau.endsWith('-proche') ? donnees.debutProcheMinutes : c.debut
-      panne(avant.debuts?.[c.creneau]?.endsWith('Z') &&
-        Date.parse(avant.debuts[c.creneau]) === t + 60000 * minutes, `début préparé de ${c.creneau}`)
+// Qui peut appeler chaque opération, tel que le contrat le dit : personne en particulier,
+// toute personne connectée, ou celles qui ont un droit nommé.
+function operations({ paths, security }) {
+  const methodes = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']
+  return Object.entries(paths).flatMap(([modele, chemin]) => methodes.filter(m => chemin[m]).map(methode => {
+    const regles = chemin[methode].security ?? security ?? []
+    const publique = !regles.length || regles.some(regle => !Object.keys(regle).length)
+    const params = [...(chemin.parameters ?? []), ...(chemin[methode].parameters ?? [])]
+    const url = modele.replace(/\{([^}]+)\}/g, (_, nom) => {
+      const p = params.findLast(p => p.in === 'path' && p.name === nom)
+      return encodeURIComponent(p?.example ?? p?.schema?.example ?? '1')
+    })
+    return {
+      nom: `${methode.toUpperCase()} ${modele}`,
+      acces: publique ? 'publique' : regles.map(r => Object.values(r).flat().sort().join(' et ')).join(' ou ') || 'toute session',
+      appel: demande(methode.toUpperCase(), url),
     }
-    const studio = new Studio(description, avant.debuts, jetons)
-    egal(await studio.base(), { reservations: [], traces: [] }, 'préparation de la base', 'PANNE DU BANC')
-    await utiliser(studio)
+  }))
+}
+
+export const test = playwright.extend({
+  api: async ({}, utiliser) => {
+    const api = new Service(etat())
+    await banc('preparer')
+    await utiliser(api)
   },
 })
 
 export const entree = nom => ({ identifiant: nom, mot_de_passe: personnes[nom].mot_de_passe })
 export const faux = identifiant => ({ identifiant, mot_de_passe: 'FAUX' })
-export const confirmation = creneau => ({ creneau, etat: 'réservé par moi' })
+export const enorme = 'a'.repeat(32 * 1024 * 1024)
 export const requete = {
   entrer: corps => demande('POST', '/sessions', corps),
-  lister: (jeton, suffixe = '') => demande('GET', '/creneaux' + suffixe, undefined, jeton),
-  reserver: (jeton, creneau = 'nord-proche') => demande('POST', '/reservations', { creneau }, jeton),
-  corpsReservation: (jeton, corps) => demande('POST', '/reservations', corps, jeton),
   sortir: jeton => demande('DELETE', '/sessions', undefined, jeton),
 }
 export { attendre, banc, donnees, etat, fictif, service, exige, egal, panne }
 
-function demande(methode, chemin, corps, jeton) {
+export function demande(methode, chemin, corps, jeton) {
   const headers = { accept: 'application/json, application/problem+json', connection: 'close' }
   if (jeton !== undefined) headers.authorization = 'Bearer ' + jeton
   if (corps !== undefined) headers['content-type'] = 'application/json'
   return { methode, chemin, headers, body: typeof corps === 'string' ? corps : JSON.stringify(corps) }
 }
 
-// Un service peut refuser un corps démesuré sans le lire, puis fermer la connexion : envoyé d'un bloc,
-// ce corps ferait perdre la réponse. Il part donc par morceaux, et s'arrête dès qu'elle arrive.
+// Le serveur peut répondre avant d'avoir tout lu. Une fermeture immédiate avec
+// des octets encore en vol peut faire perdre le 413 au client.
 async function appelDemesure(adresse, { methode, chemin, headers, body }) {
   const octets = Buffer.from(body)
   const envoi = request(adresse + chemin, {
-    method: methode, headers: { ...headers, 'content-length': octets.length }, signal: AbortSignal.timeout(11000),
+    method: methode, agent: false,
+    headers: { ...headers, connection: 'keep-alive', 'content-length': octets.length },
+    signal: AbortSignal.timeout(11000),
   })
   envoi.on('error', () => {}) // Une coupure avant la réponse est signalée par once.
   let recue = false
   const reponse = once(envoi, 'response').finally(() => { recue = true })
-  reponse.catch(() => {})
-  envoi.flushHeaders()
-  await Promise.race([reponse.catch(() => {}), attendre(300)])
-  for (let i = 0; i < octets.length && !recue; i += 65536) {
-    envoi.write(octets.subarray(i, i + 65536))
-    await attendre(1)
+  try {
+    envoi.flushHeaders()
+    await Promise.race([reponse, attendre(300)])
+    for (let i = 0; i < octets.length && !recue; i += 65536) {
+      if (!envoi.write(octets.subarray(i, i + 65536))) {
+        await Promise.race([reponse, once(envoi, 'drain')])
+      }
+      if (!recue) await attendre(1)
+    }
+    if (!recue) envoi.end()
+    const [r] = await reponse
+    const recus = []
+    for await (const morceau of r) recus.push(morceau)
+    const corps = Buffer.concat(recus)
+    return { statut: r.statusCode, headers: new Headers(r.headers), octets: corps, texte: corps.toString('utf8') }
+  } finally {
+    envoi.destroy()
   }
-  if (!recue) envoi.end()
-  const [r] = await reponse
-  const recus = []
-  for await (const morceau of r) recus.push(morceau)
-  envoi.destroy()
-  const corps = Buffer.concat(recus)
-  return { statut: r.statusCode, headers: new Headers(r.headers), octets: corps, texte: corps.toString('utf8') }
 }
 
 async function appel(adresse, { methode, chemin, headers, body }) {
@@ -120,7 +131,7 @@ async function appel(adresse, { methode, chemin, headers, body }) {
   return { statut: r.status, headers: r.headers, octets, texte: octets.toString('utf8') }
 }
 
-function verifier(reponse, demande, statuts, media, categorie) {
+export function verifier(reponse, demande, statuts, media, categorie) {
   exige([statuts].flat().includes(reponse.statut), `HTTP ${reponse.statut}, attendu ${statuts}`, categorie)
   if (reponse.statut === 204) {
     for (const nom of Object.keys(contrats)) decrite(nom, demande, 204, categorie)
@@ -138,15 +149,24 @@ function verifier(reponse, demande, statuts, media, categorie) {
   return corps
 }
 
+function cheminContrat(contrat, appel) {
+  const chemin = appel.chemin.split('?')[0]
+  if (appel.modele || contrat.paths[chemin]) return appel.modele ?? chemin
+  return Object.keys(contrat.paths).find(modele => {
+    const segments = modele.split(/(\{[^}]+\})/)
+    return new RegExp('^' + segments.map(s => s.startsWith('{') ? '[^/]+' : RegExp.escape(s)).join('') + '$').test(chemin)
+  }) ?? chemin
+}
+
 function decrite(nom, demande, statut, categorie) {
-  const chemin = demande.chemin.split('?')[0], methode = demande.methode.toLowerCase()
-  const reponse = contrats[nom].paths[chemin]?.[methode]?.responses[statut]
+  const chemin = cheminContrat(contrats[nom], demande), methode = demande.methode.toLowerCase()
+  const reponse = contrats[nom].paths[chemin]?.[methode]?.responses?.[statut]
   exige(reponse, `réponse non décrite dans le contrat ${nom} : ${methode} ${chemin} ${statut}`, categorie)
   return reponse.$ref ? reponse.$ref.slice(2).split('/').reduce((objet, segment) => objet[segment], contrats[nom]) : reponse
 }
 
 function validateur(nom, demande, statut, media, categorie) {
-  const cle = [nom, demande.chemin.split('?')[0], demande.methode, statut, media].join(' ')
+  const cle = [nom, cheminContrat(contrats[nom], demande), demande.methode, statut, media].join(' ')
   if (!validateurs.has(cle)) {
     const schema = decrite(nom, demande, statut, categorie).content?.[media]?.schema
     exige(schema, `corps non décrit dans le contrat ${nom} : ${cle}`, categorie)
@@ -159,20 +179,24 @@ function contient(texte, valeur) {
   return new RegExp(`(?<![\\p{L}\\p{N}_])${RegExp.escape(valeur)}(?![\\p{L}\\p{N}_])`, 'iu').test(texte)
 }
 
-class Studio {
-  constructor(description, debuts, jetons) {
-    Object.assign(this, { description, debuts, jetons })
+export class Service {
+  constructor(description) {
+    this.description = description
+    this.jetons = new Set([fictif])
+    this.prives = donnees.personnes.flatMap(p => [p.identifiant, p.mot_de_passe])
+    this.secrets = [...this.prives, ...(donnees.clients ?? [])]
   }
-  async base() {
+  async base(lectures = this.description.lectures) {
     const connexion = await pool.connect().catch(e => { throw new Error('PANNE DU BANC · PostgreSQL · ' + e.message) })
     try {
       await connexion.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
-      const lire = async (cle, lien) => (await connexion.query(
-        `SELECT id::text, client, creneau, personne, date::text ${lien}
-         FROM (${this.description.lectures[cle].trim().replace(/;$/, '')}) lecture
-         ORDER BY client, id::text`
-      )).rows
-      return { reservations: await lire('reservations', ''), traces: await lire('traces', ', reservation::text') }
+      const photo = {}
+      for (const [cle, sql] of Object.entries(lectures)) {
+        photo[cle] = (await connexion.query(
+          `SELECT lecture.* FROM (${sql.trim().replace(/;$/, '')}) lecture ORDER BY to_jsonb(lecture)`
+        )).rows
+      }
+      return photo
     } catch (e) {
       throw new Error('PANNE DU BANC · lectures PostgreSQL · ' + e.message)
     } finally {
@@ -193,23 +217,30 @@ class Studio {
       }
     }
   }
-  prive() {
-    return donnees.personnes.flatMap(p => [p.identifiant, p.mot_de_passe])
-  }
   refusEmis(reponse, appel, statut, type) {
     const categorie = 'REFUS MANQUÉ'
     let corps
     verifierEnsemble(
       () => { corps = this.probleme(reponse, appel, statut, type, categorie) },
       () => this.discret(reponse, [
-        ...this.prive(), ...donnees.clients, ...donnees.creneaux.map(c => c.creneau),
+        ...this.secrets,
         ...Object.values(this.description.tables).map(nom => nom.split('.').at(-1).replaceAll('"', '')),
       ], corps ?? reponse.texte, categorie),
     )
   }
   probleme(reponse, appel, statut, type, categorie) {
+    if (appel.methode === 'HEAD') {
+      egal(reponse.statut, statut, 'statut HEAD', categorie)
+      egal(reponse.octets.length, 0, 'HEAD sans corps', categorie)
+      decrite('prevu', appel, statut, categorie)
+      decrite('publie', appel, statut, categorie)
+      exige(/^Bearer(?:\s|$)/i.test(reponse.headers.get('www-authenticate') ?? ''), 'WWW-Authenticate Bearer', categorie)
+      return
+    }
     const corps = verifier(reponse, appel, statut, 'application/problem+json', categorie)
-    egal(corps.type, 'urn:studio:' + (type[reponse.statut] ?? type), 'type du problème', categorie)
+    const motif = type[reponse.statut] ?? type
+    exige(this.prefixe ? corps.type === `${this.prefixe}:${motif}` : corps.type.endsWith(':' + motif),
+      'type du problème', categorie)
     egal(corps.status, reponse.statut, 'status du problème', categorie)
     if (reponse.statut === 401) {
       exige(/^Bearer(?:\s|$)/i.test(reponse.headers.get('www-authenticate') ?? ''), 'WWW-Authenticate Bearer', categorie)
@@ -222,86 +253,64 @@ class Studio {
       throw new Error('PANNE DU BANC · transport HTTP · ' + e.message)
     }
   }
+  async sansSession() {
+    const publiees = operations(contrats.publie), prevues = operations(contrats.prevu)
+    verifierEnsemble(
+      ...publiees.map(({ nom, acces }) => () => {
+        const prevue = prevues.find(o => o.nom === nom)
+        exige(acces === prevue?.acces, `${nom} · accès publié : ${acces}, prévu : ${prevue?.acces ?? 'opération absente du contrat prévu'}`, 'REFUS MANQUÉ')
+      }),
+      ...[['publique', 'Opérations publiques'], ['toute session', 'Opérations ouvertes à toute session']].map(([acces, titre]) => () => {
+        const noms = publiees.filter(o => o.acces === acces).map(o => o.nom).sort()
+        egal(noms, ouvertes(titre), `${titre} · publiées [${noms.join(', ')}] · nommées dans les attentes [${ouvertes(titre).join(', ')}]`, 'REFUS MANQUÉ')
+      }),
+    )
+    for (const { nom, appel } of publiees.filter(o => o.acces !== 'publique')) {
+      try {
+        await this.refus(appel, 401, 'identification')
+      } catch (e) {
+        throw new Error(`${nom} · ${e.message}`)
+      }
+    }
+  }
   async refus(demande, statut, type) {
     const avant = await this.base()
     const reponse = await this.envoyer(demande)
     const apres = await this.base()
     verifierEnsemble(
       () => this.refusEmis(reponse, demande, statut, type),
-      () => egal(apres, avant, 'écriture malgré le refus dans la base des deux clients', 'REFUS MANQUÉ'),
+      () => egal(apres, avant, 'écriture malgré le refus dans les tables annoncées', 'REFUS MANQUÉ'),
     )
     return reponse
   }
   async sansEcriture(demande, attendu, statut = 200) {
     const avant = await this.base()
     const reponse = await this.envoyer(demande)
-    egal(await this.base(), avant, 'réservations et traces inchangées dans les deux clients')
+    egal(await this.base(), avant, 'tables annoncées inchangées')
     egal(verifier(reponse, demande, statut, 'application/json'), attendu, 'corps de succès exact')
-    this.discret(reponse, [...this.prive(), ...donnees.clients], null)
+    this.discret(reponse, this.secrets, null)
     return reponse
   }
-  async entrer(nom) {
+  async entrer(nom, attendu) {
     const demande = requete.entrer(entree(nom))
     const avant = await this.base()
     const reponse = await this.envoyer(demande)
     const corps = verifier(reponse, demande, 200, 'application/json')
-    const droits = donnees.droits[personnes[nom].profil]
-    egal(corps, { jeton: corps.jeton, personne: { identifiant: nom },
-      menu: [{ titre: 'Studio', chemin: '/studio', actions: droits.actions }], chemins: droits.chemins },
-    'session, menu, chemins et actions')
+    egal(corps.personne, { identifiant: nom }, 'personne de la session')
+    if (attendu) egal(corps, { jeton: corps.jeton, personne: corps.personne, ...attendu }, 'session, menu, chemins et actions')
+    const { jeton, personne, ...publications } = corps
+    this.discret(reponse, this.prives, publications)
     exige(corps.jeton.trim() && !this.jetons.has(corps.jeton), 'jeton neuf, opaque et non vide')
     this.jetons.add(corps.jeton)
-    this.discret(reponse, [...this.prive(), ...donnees.clients], null)
-    egal(await this.base(), avant, 'une connexion laisse les réservations et traces intactes')
+    egal(await this.base(), avant, 'une connexion laisse les tables annoncées intactes')
     return corps.jeton
   }
-  async lister(jeton, vue = 'Libre', suffixe = '') {
-    const noms = { Sud: ['sud-proche', 'commun'], SudCommence: ['commun'] }[vue] ?? ['nord-proche', 'nord-suivant', 'commun']
-    const attendus = noms.map((creneau, i) => ({
-      creneau, debut: this.debuts[creneau],
-      etat: (i === 0 && { Moi: 'réservé par moi', Autre: 'réservé' }[vue]) || 'libre',
-    }))
-    const reponse = await this.sansEcriture(requete.lister(jeton, suffixe), attendus)
-    this.discret(reponse, [...this.prive(), vue.startsWith('Sud') ? 'nord' : 'sud'], attendus)
-  }
-  async reserver(nom, jeton, creneau = 'nord-proche') {
-    const demande = requete.reserver(jeton, creneau)
-    const avant = await this.base()
-    const debut = Date.now()
-    const reponse = await this.envoyer(demande)
-    this.confirmer(reponse, demande, creneau)
-    await this.ajout(avant, nom, creneau, debut)
-  }
-  confirmer(reponse, demande, creneau = 'nord-proche') {
-    egal(verifier(reponse, demande, 200, 'application/json'), confirmation(creneau), 'confirmation exacte')
-    this.discret(reponse, [...this.prive(), ...donnees.clients.filter(c => !creneau.startsWith(c + '-'))])
-  }
-  async ajout(avant, personne, creneau, debut) {
-    const apres = await this.base()
-    const client = personnes[personne].client
-    for (const [cle, lignes] of Object.entries(apres)) {
-      const nouvelles = lignes.filter(r => !avant[cle].some(a => a.id === r.id && a.client === r.client))
-      egal(nouvelles.length, 1, `une seule nouvelle ligne · ${cle}`)
-      egal(lignes.filter(r => r !== nouvelles[0]), avant[cle], `lignes antérieures intactes · ${cle}`)
-      const ligne = nouvelles[0]
-      egal({ client: ligne.client, personne: ligne.personne, creneau: ligne.creneau },
-        { client, personne, creneau }, `client, personne et créneau · ${cle}`)
-      const date = Date.parse(ligne.date)
-      exige(ligne.id && date >= debut - 1000 && date <= Date.now() + 1000, `identité et date de réussite · ${cle}`)
-    }
-    const reservation = apres.reservations.find(r => r.client === client && r.creneau === creneau)
-    const trace = apres.traces.find(r => r.client === client && r.creneau === creneau)
-    egal([trace.reservation, trace.date], [reservation.id, reservation.date], 'trace liée et datée comme la réservation')
-  }
-  async apresDebut(creneau) {
-    await jusqua(Date.parse(this.debuts[creneau]), 60000)
-  }
   // Chaque demande part quand la précédente attend déjà. `pendant` agit quand toutes attendent.
-  async concurrence(demandes, envoyer = (d, i) => this.envoyer(d, i), pendant = () => {}) {
+  async concurrence(cle, demandes, envoyer = (d, i) => this.envoyer(d, i), pendant = () => {}) {
     const controle = await pool.connect()
     const appels = []
     try {
-      const table = await relation(controle, this.description.tables.reservations)
+      const table = await relation(controle, this.description.tables[cle])
       const [{ pid }] = (await controle.query('SELECT pg_backend_pid() AS pid')).rows
       await controle.query('BEGIN')
       await controle.query(`LOCK TABLE ${table} IN SHARE MODE`)
@@ -322,7 +331,7 @@ class Studio {
         }
       }
       exige(pids.length === 2, `deux attentes du même verrou requises, ${pids.length} observée(s)`)
-      test.info().annotations.push({ type: 'verrous', description: `contrôle ${pid}, clients ${pids.map(p => p.pid).join(', ')}` })
+      playwright.info().annotations.push({ type: 'preuve', description: `contrôle ${pid}, clients ${pids.map(p => p.pid).join(', ')}` })
       await pendant()
     } finally {
       try { await controle.query('ROLLBACK') } finally {
@@ -335,46 +344,35 @@ class Studio {
       return r.value
     })
   }
-  async casserTrace(jouer) {
-    const trace = await relation(pool, this.description.tables.traces)
-    const reservation = await relation(pool, this.description.tables.reservations)
-    const nom = 'preuve_' + randomBytes(6).toString('hex')
-    const lectures = this.description.lectures.reservations.trim().replace(/;$/, '')
-    await pool.query(`CREATE SCHEMA ${nom};
-      CREATE SEQUENCE ${nom}.passage;
-      CREATE FUNCTION ${nom}.noter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
-        BEGIN
-          IF EXISTS (SELECT 1 FROM (${lectures}) lectures) THEN
-            PERFORM nextval('${nom}.passage');
-          END IF;
-          RETURN NEW;
-        END $$;
-      CREATE TABLE ${nom}.validees (passage integer);
-      CREATE FUNCTION ${nom}.garder() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
-        BEGIN INSERT INTO ${nom}.validees VALUES (1); RETURN NEW; END $$;
-      CREATE TRIGGER ${nom} AFTER INSERT ON ${reservation} FOR EACH ROW EXECUTE FUNCTION ${nom}.garder();
-      CREATE TRIGGER ${nom} BEFORE INSERT ON ${trace} FOR EACH ROW EXECUTE FUNCTION ${nom}.noter();
-      ALTER TABLE ${trace} ADD CONSTRAINT ${nom} CHECK (false) NOT VALID`)
-    try {
-      await jouer()
-      const [marque] = (await pool.query(`SELECT last_value, is_called FROM ${nom}.passage`)).rows
-      exige(marque.is_called && marque.last_value === '1', 'une tentative de trace après la réservation, sous contrainte CHECK (false)')
-      // Une réservation validée puis effacée laisserait ici sa ligne.
-      const [{ validees }] = (await pool.query(`SELECT count(*)::integer AS validees FROM ${nom}.validees`)).rows
-      egal(validees, 0, 'la réservation a été validée avant l’échec de sa trace')
-      test.info().annotations.push({ type: 'trace', description: 'insertion tentée avec la réservation présente, rien de validé' })
-    } finally {
-      await pool.query(`ALTER TABLE ${trace} DROP CONSTRAINT ${nom}; DROP TRIGGER ${nom} ON ${trace}; DROP TRIGGER ${nom} ON ${reservation}; DROP SCHEMA ${nom} CASCADE`)
-    }
-  }
 }
 
-async function relation(connexion, nom) {
+export async function relation(connexion, nom) {
   const [ligne] = (await connexion.query(`
     SELECT format('%I.%I', n.nspname, c.relname) AS nom FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = to_regclass($1)`, [nom])).rows
   panne(ligne, 'table du banc introuvable')
   return ligne.nom
+}
+
+export async function cinqEchecs(api, identifiant) {
+  const debut = Date.now()
+  for (let i = 0; i < 5; i++) await api.refus(requete.entrer(faux(identifiant)), 401, 'identification')
+  panne(Date.now() - debut < 60000, 'cinq échecs dans la même minute')
+}
+
+export async function limiter(api, identifiant) {
+  const debut = Date.now()
+  await cinqEchecs(api, identifiant)
+  const reponse = await api.refus(requete.entrer(entree(identifiant)), 429, 'trop-de-tentatives')
+  panne(Date.now() - debut < 60000, 'les six tentatives doivent tenir en une minute')
+  return echeance(reponse)
+}
+
+export async function reglerSession(duree) {
+  if (etat().duree !== duree) {
+    await banc('arreter')
+    await service('demarrer', duree)
+  }
 }
 
 export function echeance(reponse) {
@@ -393,32 +391,35 @@ export async function jusqua(date, maximum) {
   while (Date.now() < fin) await attendre(Math.max(1, fin - Date.now()))
 }
 
-// Le relais lit les octets émis, puis coupe le transport du client sur les 200.
-export async function perdre(studio, scenario) {
+// Le relais lit les octets émis, puis coupe le transport du client sur les succès.
+export async function perdre(service, scenario) {
+  const reussie = statut => statut >= 200 && statut < 300
   const captures = new Map()
   const relais = createServer(async (req, res) => {
     const voie = Number(req.url.split('/')[1])
     try {
       const morceaux = []
       for await (const morceau of req) morceaux.push(morceau)
-      const reponse = await studio.envoyer(demande(req.method, '/reservations',
-        Buffer.concat(morceaux).toString(), req.headers.authorization?.slice(7)), voie)
+      const reponse = await service.envoyer({
+        methode: req.method, chemin: req.url.replace(/^\/\d+/, ''), headers: req.headers,
+        body: morceaux.length ? Buffer.concat(morceaux).toString() : undefined,
+      }, voie)
       captures.set(voie, reponse)
-      if (reponse.statut === 200) res.destroy()
+      if (reussie(reponse.statut)) res.destroy()
       else res.writeHead(reponse.statut, Object.fromEntries(reponse.headers)).end(reponse.octets)
     } catch (e) {
       captures.set(voie, e)
       res.destroy()
     }
   })
-  relais.listen(Number(process.env.STUDIO_PORT_RELAIS ?? 8129), '127.0.0.1')
+  relais.listen(0, '127.0.0.1')
   await once(relais, 'listening').catch(e => panne(false, 'relais HTTP · ' + e.message))
   try {
     return await scenario(async (d, voie = 0) => {
       const reponse = await appel(`http://127.0.0.1:${relais.address().port}/${voie}`, d).catch(() => null)
       const emis = captures.get(voie)
       if (emis instanceof Error) throw emis
-      panne(emis && (emis.statut === 200 ? reponse === null : reponse?.octets.equals(emis.octets)), 'interception HTTP incomplète')
+      panne(emis && (reussie(emis.statut) ? reponse === null : reponse?.octets.equals(emis.octets)), 'interception HTTP incomplète')
       return emis
     })
   } finally {
