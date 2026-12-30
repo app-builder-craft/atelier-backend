@@ -82,7 +82,8 @@ bac() {
 }
 
 arbre() {
-    local revision=$1 entree chemin
+    local revision=$1 entree chemin recente=non
+    if git_atelier cat-file -e "$revision:proprietaires" 2>/dev/null; then recente=oui; fi
     bac read-tree --empty || return
     git_atelier ls-tree -rz "$revision:bases/$pile" > "$travail/chemins" ||
         refuser "Pile $pile absente de la révision $revision."
@@ -95,15 +96,18 @@ arbre() {
             [[ $role == service || $chemin == README.md ]] ||
                 printf '%s\t%s%s\0' "${entree%%$'\t'*}" "$prefixe" "$chemin"
         done < "$travail/chemins"
-        printf '100644 blob %s\t%sPROFIL.md\0' \
-            "$(git_atelier rev-parse "$revision:profils/$pile.md")" "$prefixe"
+        # Les premiers creer.sh ne livraient pas encore le profil.
+        if [[ $recente == oui ]] || git_atelier grep -Fq 'profils/$pile.md' "$revision" -- creer.sh; then
+            printf '100644 blob %s\t%sPROFIL.md\0' \
+                "$(git_atelier rev-parse "$revision:profils/$pile.md")" "$prefixe"
+        fi
         printf '100644 blob %s\t%sREADME.md\0' "$(
             {
                 git_atelier show "$revision:bases/$pile/README.md"
                 printf '\n---\n\nPile : `%s`. Révision de l’atelier : `%s`.\n' "$pile" "$revision"
             } | bac hash-object -w --stdin
         )" "$prefixe"
-        if git_atelier cat-file -e "$revision:proprietaires" 2>/dev/null; then
+        if [[ $recente == oui ]]; then
             printf '100644 blob %s\t%s.atelier-revision\0' \
                 "$(printf '%s\n' "$revision" | bac hash-object -w --stdin)" "$prefixe"
             printf '100644 blob %s\t%s.atelier-pile\0' \
