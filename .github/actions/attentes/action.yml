@@ -9,7 +9,7 @@ runs:
   steps:
     - name: Comparer le contrat publié au contrat prévu
       shell: bash
-      working-directory: exemples/studio
+      working-directory: ${{ runner.temp }}/studio
       env:
         PILE: ${{ inputs.pile }}
       run: |
@@ -24,7 +24,7 @@ runs:
         bun-version-file: exemples/studio/essais/package.json
     - name: Jouer toutes les attentes
       shell: bash
-      working-directory: exemples/studio/essais
+      working-directory: ${{ runner.temp }}/studio/essais
       env:
         PILE: ${{ inputs.pile }}
       run: |
