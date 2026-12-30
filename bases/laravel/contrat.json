@@ -163,6 +163,149 @@
                 },
                 "security": []
             },
+            "get": {
+                "operationId": "relireSession",
+                "summary": "Relit la projection de la session pr\u00e9sent\u00e9e",
+                "tags": [
+                    "Session"
+                ],
+                "parameters": [
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Demande trait\u00e9e.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "personne": {
+                                            "type": "object",
+                                            "properties": {
+                                                "identifiant": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "identifiant"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "menu": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "titre": {
+                                                        "type": "string"
+                                                    },
+                                                    "chemin": {
+                                                        "type": "string"
+                                                    },
+                                                    "actions": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "titre",
+                                                    "chemin",
+                                                    "actions"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "chemins": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "personne",
+                                        "menu",
+                                        "chemins"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Cache-Control": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "ETag": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "Projection inchang\u00e9e, corps vide.",
+                        "headers": {
+                            "ETag": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Cache-Control": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Identification requise.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "Bearer"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Erreur interne.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-session-refresh": {
+                    "pollIntervalSeconds": 5
+                }
+            },
             "delete": {
                 "operationId": "sortir",
                 "summary": "R\u00e9voque le jeton pr\u00e9sent\u00e9",

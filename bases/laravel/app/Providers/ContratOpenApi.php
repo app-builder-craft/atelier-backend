@@ -6,6 +6,7 @@ use App\Http\Probleme;
 use Dedoc\Scramble\Support\Generator\Header;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Operation;
+use Dedoc\Scramble\Support\Generator\Parameter;
 use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
@@ -53,6 +54,11 @@ class ContratOpenApi
         }
         $operation->setAttribute('session', $protegee);
         $operation->setAttribute('droit', $droits !== []);
+        if ($route->route->getName() === 'relireSession') {
+            $operation->setExtensionProperty('session-refresh', ['pollIntervalSeconds' => 5]);
+            $operation->addParameters([Parameter::make('If-None-Match', 'header')
+                ->setSchema(Schema::fromType(new StringType))]);
+        }
     }
 
     public static function documenter(OpenApi $api): void
@@ -107,6 +113,14 @@ class ContratOpenApi
             }
             if ($reponse->description === '' || $reponse->code === 200) {
                 $reponse->setDescription('Demande traitée.');
+            }
+            if ($operation->operationId === 'relireSession' && in_array((int) $reponse->code, [200, 304], true)) {
+                if ((int) $reponse->code === 304) {
+                    $reponse->content = [];
+                }
+                foreach (['ETag', 'Cache-Control'] as $nom) {
+                    $reponse->addHeader($nom, new Header(required: true, schema: Schema::fromType(new StringType)));
+                }
             }
             $succes[] = $resultat;
         }

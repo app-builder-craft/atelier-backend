@@ -10,6 +10,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $identifiant
  * @property string $password
  * @property string $client
+ * @property bool $active
  * @property string $profil
  */
 class User extends Authenticatable
@@ -23,14 +24,21 @@ class User extends Authenticatable
     /** À appeler dans la transaction, après le verrou de la cible. */
     public function relireAcces(string $droit): self
     {
+        $compte = $this->relireSession();
+        abort_if($compte->cannot($droit), 403);
+
+        return $compte;
+    }
+
+    public function relireSession(): self
+    {
         $jeton = $this->currentAccessToken();
         abort_unless($jeton instanceof PersonalAccessToken, 401);
 
         $compte = self::whereKey($this->getKey())->sharedLock()->first();
         $session = $compte?->tokens()->whereKey($jeton->getKey())->sharedLock()->first();
-        abort_if($session === null || $session->expires_at?->isPast(), 401);
-        abort_if($compte->withAccessToken($session)->cannot($droit), 403);
+        abort_if($compte === null || ! $compte->active || $session === null || $session->expires_at?->isPast(), 401);
 
-        return $compte;
+        return $compte->withAccessToken($session);
     }
 }

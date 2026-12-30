@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
+use App\Models\User;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Route;
@@ -34,5 +35,9 @@ class AppServiceProvider extends ServiceProvider
         DB::prohibitDestructiveCommands(! $this->app->environment('banc', 'testing'));
         JsonResource::withoutWrapping();
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+        Sanctum::authenticateAccessTokensUsing(
+            fn (PersonalAccessToken $jeton, bool $valide): bool => $valide
+                && $jeton->tokenable instanceof User && $jeton->tokenable->active
+        );
     }
 }
