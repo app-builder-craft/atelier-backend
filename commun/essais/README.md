@@ -1,13 +1,13 @@
 # Essais HTTP
 
-Depuis ce dossier, avec Node 26.15.1, Bun 1.4.4 et les outils de la pile.
+Depuis ce dossier, avec Node 26.15.1, Bun 1.5.0 et les outils de la pile.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
 bun run test
 ```
 
-Le lanceur appelle `../banc`. Sans `PGHOST`, il démarre et arrête un cluster PostgreSQL 16 sur socket Unix. Place ses programmes dans le PATH. Avec `PGHOST`, renseigne aussi `PGPORT`, `PGUSER` et `PGDATABASE` pour une **base jetable**. Le banc réinitialise les données pour chaque essai.
+Le lanceur appelle `../banc`. Sans `PGHOST`, il démarre et arrête un cluster PostgreSQL 19 sur socket Unix. Place ses programmes dans le PATH. Avec `PGHOST`, renseigne aussi `PGPORT`, `PGUSER` et `PGDATABASE` pour une **base jetable**. Le banc réinitialise les données pour chaque essai.
 
 `banc demarrer --session <secondes>` annonce deux adresses HTTP, éventuellement identiques, et deux objets `tables` et `lectures`. À chaque clé d’une table métier correspond un SELECT qui expose les lignes à comparer. Les deux objets sont vides sur une base sans métier. `banc preparer` remet les comptes fictifs et les données d’essai. `banc arreter` arrête le service.
 

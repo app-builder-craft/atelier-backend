@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# base-jetable.sh <commande…> : démarre une base PostgreSQL 16 neuve dans PGHOST, joue la commande, arrête la base.
+# base-jetable.sh <commande…> : démarre une base PostgreSQL 19 neuve dans PGHOST, joue la commande, arrête la base.
 set -euo pipefail
 : "${PGHOST:?dossier du socket, à créer}" "${PGPORT:?}" "${PGUSER:?}" "${PGDATABASE:?}"
 mkdir -m 700 "$PGHOST"

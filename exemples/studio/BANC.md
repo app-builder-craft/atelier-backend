@@ -1,6 +1,6 @@
 # Banc du Studio des lucioles
 
-Les essais démarrent une base PostgreSQL 16 jetable, puis pilotent la pile par un seul fichier exécutable, `banc`, à la racine du service assemblé. À côté, `contrat.json` est la description OpenAPI exportée par l’outil de la pile, sans retouche. Chaque réponse doit respecter ce contrat et le contrat prévu.
+Les essais démarrent une base PostgreSQL 19 jetable, puis pilotent la pile par un seul fichier exécutable, `banc`, à la racine du service assemblé. À côté, `contrat.json` est la description OpenAPI exportée par l’outil de la pile, sans retouche. Chaque réponse doit respecter ce contrat et le contrat prévu.
 
 ## Commandes de la pile
 

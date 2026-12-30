@@ -1,0 +1,61 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: "/bases/go"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      modules-go:
+        patterns: ["*"]
+  - package-ecosystem: composer
+    directory: "/bases/laravel"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      paquets-php:
+        patterns: ["*"]
+  - package-ecosystem: nuget
+    directory: "/bases/aspnet"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      paquets-dotnet:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: "/bases/axum"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      crates-rust:
+        patterns: ["*"]
+  - package-ecosystem: dotnet-sdk
+    directory: "/bases/aspnet"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+  - package-ecosystem: bun
+    directory: "/commun/essais"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      essais-http:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/commun/.github/workflows"
+      - "/commun/.github/actions/verifier"
+      - "/bases/go/.github/actions/outils"
+      - "/bases/laravel/.github/actions/outils"
+      - "/bases/aspnet/.github/actions/outils"
+    schedule:
+      interval: weekly
+    assignees: ["soumailakouda"]
+    groups:
+      actions:
+        patterns: ["*"]
