@@ -1,6 +1,20 @@
 # Construire un service
 
-Un service construit ici est un projet ordinaire de sa pile. Aucun générateur, aucune couche commune. Ce guide dit seulement ce qu'une IA oublie ou croit à tort, et comment le prouver. Pour le reste, suis les aides officielles de la version installée, puis le profil de la pile : [Laravel](./profils/laravel.md).
+Un service construit ici est un projet ordinaire de sa pile. Aucun générateur, aucune couche cachée. Ce guide dit seulement ce qu'une IA oublie ou croit à tort, et comment le prouver. Pour le reste, suis les aides officielles de la version installée.
+
+## Partir de la base
+
+| Pile | Base à copier | Ce qui trompe |
+|---|---|---|
+| Laravel | [`bases/laravel`](./bases/laravel/README.md) | [profil](./profils/laravel.md) |
+| Go | [`bases/go`](./bases/go/README.md) | [profil](./profils/go.md) |
+| ASP.NET | [`bases/aspnet`](./bases/aspnet/README.md) | [profil](./profils/aspnet.md) |
+| Rust avec Axum | [`bases/axum`](./bases/axum/README.md) | [profil](./profils/axum.md) |
+
+Une base est un projet complet et sans métier : connexion, sessions, droits, menu, refus, corps fermé, contrat publié, banc d'essai et commande de contrôle. Copie-la, puis écris **seulement le métier**, aux endroits que son README indique. [`exemples/studio`](./exemples/studio/README.md) montre un métier complet posé sur chacune.
+
+- Écris dans le README du service la pile et la révision copiée : `git log -1 --format=%h -- bases/<pile>`. C'est ainsi qu'une correction de la base retrouvera les services concernés.
+- Tu dois changer un fichier commun pour écrire ton métier ? C'est un manque de la base : signale-le, et corrige-le aussi dans l'atelier.
 
 ## Avant le code
 
@@ -16,7 +30,7 @@ Un service construit ici est un projet ordinaire de sa pile. Aucun générateur,
 - **Corps fermé.** Un champ inconnu est refusé (422).
 - **Réponse explicite.** Énumère les champs de sortie. Ne renvoie jamais un enregistrement entier.
 - **Refus au standard RFC 9457** (`application/problem+json`), avec un `type` stable que l'écran peut traduire. Aucun détail interne : requête SQL, chemin de fichier, trace.
-- **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure et l'état qui décident **après** avoir obtenu le verrou.
+- **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure, l'état et le droit qui décident **après** avoir obtenu le verrou.
 - **Une reprise après réponse perdue** retrouve le premier résultat, sans seconde écriture.
 - **La connexion est limitée**, les sessions expirent et se révoquent.
 - Menu, chemins et actions permises viennent du service. Les cacher à l'écran ne protège rien.

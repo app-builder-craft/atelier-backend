@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Probleme;
+use App\Http\Requests\EntrerRequest;
+use App\Models\User;
+use Dedoc\Scramble\Attributes\Response as Reponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Laravel\Sanctum\PersonalAccessToken;
+
+class SessionController extends Controller
+{
+    // Coût bcrypt identique à celui des comptes réels.
+    private const MOT_DE_PASSE_INCONNU = '$2y$12$d9Fr1qIsakgFXMQ7kY2hXuvL/82lsIL3OR.wC3A38Ahcqe6vRJX32';
+
+    /** Ouvre une session personnelle et renvoie les actions actuellement permises. */
+    #[Reponse(401, 'Identification requise.', Probleme::MEDIA)]
+    #[Reponse(429, 'Limite de connexion atteinte pour cet identifiant.', Probleme::MEDIA)]
+    public function store(EntrerRequest $request): JsonResponse
+    {
+        $identifiant = (string) $request->validated('identifiant');
+        $motDePasse = (string) $request->validated('mot_de_passe');
+        $cle = 'connexion:'.hash('sha256', $identifiant);
+
+        $user = Cache::lock($cle.':verrou', 15)->block(5, function () use ($cle, $identifiant, $motDePasse): User {
+            if (RateLimiter::tooManyAttempts($cle, 5)) {
+                abort(429, headers: ['Retry-After' => (string) RateLimiter::availableIn($cle)]);
+            }
+
+            $user = str_contains($identifiant, "\0") ? null : User::where('identifiant', $identifiant)->first();
+            DB::disconnect();
+            $motDePasseValide = strlen($motDePasse) <= 72 && ! str_contains($motDePasse, "\0");
+            $valide = Hash::check($motDePasseValide ? $motDePasse : '', $user->password ?? self::MOT_DE_PASSE_INCONNU);
+
+            if (! $user || ! $valide || ! $motDePasseValide) {
+                RateLimiter::increment($cle, 60);
+                abort(401);
+            }
+
+            return $user;
+        });
+
+        $duree = (int) config('sanctum.duree_session');
+        $jeton = $user->createToken('session', ['*'], now()->addSeconds($duree));
+        /** @var list<array{titre: string, chemin: string, actions: list<string>}> $menu */
+        $menu = [];
+        foreach (config('service.menu', []) as $entree) {
+            if (isset($entree['droit']) && ! $user->can($entree['droit'])) {
+                continue;
+            }
+            $menu[] = [
+                'titre' => $entree['titre'],
+                'chemin' => $entree['chemin'],
+                'actions' => array_values(array_filter($entree['actions'], $user->can(...))),
+            ];
+        }
+
+        return response()->json([
+            'jeton' => (string) $jeton->plainTextToken,
+            'personne' => ['identifiant' => (string) $user->identifiant],
+            /** @var list<array{titre: string, chemin: string, actions: list<string>}> */
+            'menu' => $menu,
+            /** @var list<string> */
+            'chemins' => array_column($menu, 'chemin'),
+        ]);
+    }
+
+    /** Révoque le jeton présenté. */
+    public function destroy(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        /** @var PersonalAccessToken $jeton */
+        $jeton = $user->currentAccessToken();
+        $jeton->delete();
+
+        return response()->noContent();
+    }
+}

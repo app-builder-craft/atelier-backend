@@ -1,0 +1,257 @@
+{
+    "openapi": "3.1.2",
+    "info": {
+        "title": "Service Laravel",
+        "version": "0.1.0",
+        "description": "Les corps de requ\u00eate sont ferm\u00e9s."
+    },
+    "servers": [
+        {
+            "url": "http://localhost",
+            "description": "Local"
+        }
+    ],
+    "security": [
+        {
+            "JetonSession": []
+        }
+    ],
+    "paths": {
+        "/sessions": {
+            "post": {
+                "operationId": "entrer",
+                "summary": "Ouvre une session personnelle et renvoie les actions actuellement permises",
+                "tags": [
+                    "Session"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EntrerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Demande trait\u00e9e.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "jeton": {
+                                            "type": "string",
+                                            "minLength": 1
+                                        },
+                                        "personne": {
+                                            "type": "object",
+                                            "properties": {
+                                                "identifiant": {
+                                                    "type": "string",
+                                                    "minLength": 1
+                                                }
+                                            },
+                                            "required": [
+                                                "identifiant"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "menu": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "titre": {
+                                                        "type": "string"
+                                                    },
+                                                    "chemin": {
+                                                        "type": "string"
+                                                    },
+                                                    "actions": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "titre",
+                                                    "chemin",
+                                                    "actions"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "chemins": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "jeton",
+                                        "personne",
+                                        "menu",
+                                        "chemins"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Identification requise.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "Bearer"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Corps trop volumineux.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Corps absent, illisible ou non conforme.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Limite de connexion atteinte pour cet identifiant.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "required": true,
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            },
+            "delete": {
+                "operationId": "sortir",
+                "summary": "R\u00e9voque le jeton pr\u00e9sent\u00e9",
+                "tags": [
+                    "Session"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "401": {
+                        "description": "Identification requise.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "WWW-Authenticate": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "const": "Bearer"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "JetonSession": {
+                "type": "http",
+                "description": "Jeton individuel obtenu par entrer.",
+                "scheme": "bearer"
+            }
+        },
+        "schemas": {
+            "EntrerRequest": {
+                "type": "object",
+                "properties": {
+                    "identifiant": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "mot_de_passe": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "identifiant",
+                    "mot_de_passe"
+                ],
+                "additionalProperties": false,
+                "title": "EntrerRequest"
+            },
+            "Probleme": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "urn:service:invalide",
+                            "urn:service:identification",
+                            "urn:service:interdit",
+                            "urn:service:introuvable",
+                            "urn:service:trop-de-tentatives",
+                            "urn:service:erreur-interne"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "type",
+                    "title",
+                    "status"
+                ],
+                "title": "Probleme"
+            }
+        }
+    }
+}

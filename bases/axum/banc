@@ -1,0 +1,150 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")"
+racine=$(pwd -P)
+case ${CARGO_TARGET_DIR:-target} in
+    /*) cible=$CARGO_TARGET_DIR ;;
+    *) cible=$racine/${CARGO_TARGET_DIR:-target} ;;
+esac
+etat=$racine/.banc
+binaire=$etat/service
+pidfile=$etat/pid
+
+echouer() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+valider_base() {
+    : "${PGHOST:?PGHOST est requis}" "${PGPORT:?PGPORT est requis}" \
+      "${PGUSER:?PGUSER est requis}" "${PGDATABASE:?PGDATABASE est requis}"
+    case "$PGHOST$PGPORT$PGUSER$PGDATABASE" in
+        *'
+'*) echouer 'Retour à la ligne interdit dans les réglages PostgreSQL.' ;;
+    esac
+    unset PGHOSTADDR PGOPTIONS
+    export PGHOST PGPORT PGUSER PGDATABASE
+}
+
+processus_service() {
+    commande=$(ps -p "$pid" -o command= 2>/dev/null) || return 1
+    case "$commande" in
+        "$binaire servir "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+arreter() {
+    [ -s "$pidfile" ] || return 0
+    IFS= read -r pid < "$pidfile"
+    case "$pid" in
+        ''|*[!0-9]*) echouer 'PID du banc invalide.' ;;
+    esac
+    if processus_service; then
+        kill "$pid" 2>/dev/null || :
+        for attente in 1 2 3 4 5 6 7 8 9 10; do
+            processus_service || break
+            sleep 0.1
+        done
+        if processus_service; then
+            kill -KILL "$pid" 2>/dev/null || :
+        fi
+    fi
+    rm -f "$pidfile"
+}
+
+demarrer() {
+    valider_base
+    case "$duree" in
+        ''|*[!0-9]*) echouer 'La durée de session doit être un entier positif.' ;;
+    esac
+    [ "$duree" -gt 0 ] 2>/dev/null || echouer 'La durée de session doit être positive.'
+    if [ -s "$pidfile" ]; then
+        IFS= read -r pid < "$pidfile"
+        if processus_service; then
+            echouer 'Le service tourne déjà. Utiliser redemarrer ou arreter.'
+        fi
+    fi
+    cargo build --locked --target-dir "$cible" >&2
+    cp "$cible/debug/service-axum" "$binaire.nouveau"
+    mv -f "$binaire.nouveau" "$binaire"
+    SERVICE_PORT=${SERVICE_PORT:-8220}
+    export SERVICE_PORT
+    printf '%s\n' "$duree" "$PGHOST" "$PGPORT" "$PGUSER" "$PGDATABASE" "$SERVICE_PORT" > "$etat/reglages"
+    nohup "$binaire" servir "$duree" </dev/null > "$etat/annonce" 2> "$etat/service.log" &
+    pid=$!
+    printf '%s\n' "$pid" > "$pidfile"
+    trap 'arreter; exit 1' HUP INT TERM
+    for attente in $(seq 1 100); do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            cat "$etat/service.log" >&2
+            arreter
+            echouer 'Le service a quitté pendant le démarrage.'
+        fi
+        adresse=$(sed -n 's/.*"adresses":\["\([^"]*\)".*/\1/p' "$etat/annonce")
+        if [ -n "$adresse" ]; then
+            code=$(curl --noproxy '*' --max-time 0.5 -s -o /dev/null -w '%{http_code}' "$adresse/sessions" || :)
+            if [ "$code" = 405 ]; then
+                cat "$etat/annonce"
+                return 0
+            fi
+        fi
+        sleep 0.1
+    done
+    cat "$etat/service.log" >&2
+    arreter
+    echouer 'Le service ne répond pas dans le délai de démarrage.'
+}
+
+case ${1:-} in
+    demarrer|redemarrer|arreter|preparer|profil) ;;
+    *) echouer 'Commandes : demarrer --session <secondes>, preparer [variante], profil <personne> <profil>, redemarrer, arreter.' ;;
+esac
+
+mkdir -p "$etat"
+mkdir "$etat/verrou" 2>/dev/null || echouer 'Une commande du banc est en cours.'
+trap 'rmdir "$etat/verrou"' EXIT
+
+case "$1" in
+    preparer|profil)
+        valider_base
+        [ -s "$pidfile" ] && [ -s "$etat/reglages" ] || echouer 'Démarrer le banc avant cette commande.'
+        IFS= read -r pid < "$pidfile"
+        processus_service || echouer 'Le service du banc est arrêté.'
+        {
+            IFS= read -r duree
+            IFS= read -r hote
+            IFS= read -r port
+            IFS= read -r utilisateur
+            IFS= read -r base
+        } < "$etat/reglages"
+        [ "$PGHOST" = "$hote" ] && [ "$PGPORT" = "$port" ] &&
+            [ "$PGUSER" = "$utilisateur" ] && [ "$PGDATABASE" = "$base" ] ||
+            echouer 'La base demandée diffère de celle du banc démarré.'
+        "$binaire" "$@"
+        ;;
+    demarrer)
+        [ "$#" -eq 3 ] && [ "$2" = --session ] || echouer 'Usage : ./banc demarrer --session <secondes>'
+        duree=$3
+        demarrer
+        ;;
+    redemarrer)
+        [ "$#" -eq 1 ] || echouer 'Usage : ./banc redemarrer'
+        [ -s "$etat/reglages" ] || echouer 'Le service n’a pas encore été démarré.'
+        {
+            IFS= read -r duree
+            IFS= read -r PGHOST
+            IFS= read -r PGPORT
+            IFS= read -r PGUSER
+            IFS= read -r PGDATABASE
+            IFS= read -r SERVICE_PORT
+        } < "$etat/reglages"
+        arreter
+        demarrer
+        ;;
+    arreter)
+        [ "$#" -eq 1 ] || echouer 'Usage : ./banc arreter'
+        arreter
+        ;;
+esac

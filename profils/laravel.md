@@ -1,5 +1,7 @@
 # Profil Laravel
 
+Pour un service, pars de [`bases/laravel`](../bases/laravel/README.md). Ce qui suit dit comment elle a été créée, et ce qui trompe.
+
 Crée d'abord le projet, puis lis les aides que Laravel Boost y installe (`AGENTS.md` et ses compétences). Ensuite `php artisan help <commande>`, et le code sous `vendor/` en cas de doute. Retire Boost et ce qui ne sert pas avant la remise.
 
 ## Créer
