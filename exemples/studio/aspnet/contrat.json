@@ -175,7 +175,7 @@
     "/creneaux": {
       "get": {
         "tags": [
-          "Api"
+          "Operations"
         ],
         "description": "Créneaux strictement futurs du client de la session, dans l’ordre des débuts.",
         "operationId": "lister",
@@ -228,7 +228,7 @@
     "/reservations": {
       "post": {
         "tags": [
-          "Api"
+          "Operations"
         ],
         "description": "Vérifie la session, le droit actuel, le corps puis le client. La reprise personnelle précède le contrôle du début et de l’occupation. La réservation et la trace sont atomiques.",
         "operationId": "reserver",
@@ -474,11 +474,11 @@
               "urn:studio:identification",
               "urn:studio:interdit",
               "urn:studio:introuvable",
-              "urn:studio:occupe",
-              "urn:studio:commence",
               "urn:studio:invalide",
               "urn:studio:trop-de-tentatives",
-              "urn:studio:erreur-interne"
+              "urn:studio:erreur-interne",
+              "urn:studio:commence",
+              "urn:studio:occupe"
             ],
             "type": "string"
           },
@@ -546,7 +546,7 @@
       }
     },
     "securitySchemes": {
-      "JetonStudio": {
+      "Jeton": {
         "type": "http",
         "description": "Jeton personnel opaque délivré par entrer.",
         "scheme": "bearer"
@@ -555,12 +555,15 @@
   },
   "security": [
     {
-      "JetonStudio": [ ]
+      "Jeton": [ ]
     }
   ],
   "tags": [
     {
       "name": "Api"
+    },
+    {
+      "name": "Operations"
     }
   ]
 }

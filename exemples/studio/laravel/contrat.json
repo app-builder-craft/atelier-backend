@@ -13,7 +13,7 @@
     ],
     "security": [
         {
-            "JetonStudio": []
+            "Jeton": []
         }
     ],
     "paths": {
@@ -366,7 +366,7 @@
     },
     "components": {
         "securitySchemes": {
-            "JetonStudio": {
+            "Jeton": {
                 "type": "http",
                 "description": "Jeton individuel obtenu par entrer.",
                 "scheme": "bearer"
@@ -426,14 +426,14 @@
                     "type": {
                         "type": "string",
                         "enum": [
+                            "urn:studio:invalide",
                             "urn:studio:identification",
                             "urn:studio:interdit",
                             "urn:studio:introuvable",
-                            "urn:studio:occupe",
-                            "urn:studio:commence",
-                            "urn:studio:invalide",
                             "urn:studio:trop-de-tentatives",
-                            "urn:studio:erreur-interne"
+                            "urn:studio:erreur-interne",
+                            "urn:studio:occupe",
+                            "urn:studio:commence"
                         ]
                     },
                     "title": {

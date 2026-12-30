@@ -1,0 +1,113 @@
+# Créer un service Go
+
+À la racine du dépôt, copie la base à la révision choisie dans un dossier neuf.
+
+```sh
+mkdir /chemin/vers/un/dossier-neuf
+git archive HEAD:bases/go | tar -xf - -C /chemin/vers/un/dossier-neuf
+cd /chemin/vers/un/dossier-neuf
+go mod edit -module exemple.org/mon-service
+```
+
+Dans `service.go`, complète `definir` avec le nom, le serveur publié et le préfixe des refus. Branche tes routes dans `operations` et les droits courants de la personne dans `droits`. Les mêmes noms servent aux opérations et au `menu`.
+
+Une opération sans droit déclaré est ouverte à **toute** session. Pour une opération publique approuvée, déclare `Security: []map[string][]string{}`. L’accès est contrôlé avant la lecture du corps JSON fermé.
+
+## Modifier une cible
+
+Copie ce fichier Go et branche `operations: operationsCarnet`, `motifs: []motif{noteAbsente, noteFermee}` et une fonction `droits` de signature `func(context.Context, lecteur, string) ([]string, error)` qui accorde `modifierNote` selon le profil courant. Ajoute à `migrations/` un fichier numéroté avec `CREATE TABLE notes (id bigint PRIMARY KEY, client text NOT NULL REFERENCES clients, titre text NOT NULL, fermee boolean NOT NULL DEFAULT false);`.
+
+```go
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/danielgtaylor/huma/v2"
+)
+
+const modifierNote = "modifier"
+
+var (
+	noteAbsente = motif{"introuvable", "Note introuvable", 404, "Note absente ou hors client"}
+	noteFermee  = motif{"fermee", "Note fermée", 409, "La note est fermée"}
+)
+
+func operationsCarnet(api huma.API, db *sql.DB) {
+	type demande struct {
+		ID   int64 `path:"id"`
+		Body struct {
+			Titre string `json:"titre" minLength:"1"`
+		}
+	}
+	type reponse struct {
+		Body struct {
+			Titre string `json:"titre"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		Method: "PUT", Path: "/notes/{id}", OperationID: "renommer",
+		Metadata: map[string]any{"droit": modifierNote},
+		Errors:   []int{noteAbsente.statut, noteFermee.statut},
+	}, func(ctx context.Context, in *demande) (*reponse, error) {
+		a := personneConnectee(ctx)
+		tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+		if err != nil {
+			return nil, refus(err)
+		}
+		defer tx.Rollback()
+		var fermee bool
+		cible := " WHERE client = $1 AND id = $2"
+		err = tx.QueryRowContext(ctx, "SELECT fermee FROM notes"+cible+" FOR UPDATE", a.client, in.ID).Scan(&fermee)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, refus(noteAbsente)
+		}
+		if err != nil {
+			return nil, refus(err)
+		}
+		if err := relireAcces(ctx, tx, a, modifierNote); err != nil {
+			return nil, refus(err)
+		}
+		if fermee {
+			return nil, refus(noteFermee)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE notes SET titre = $3"+cible, a.client, in.ID, in.Body.Titre); err != nil {
+			return nil, refus(err)
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, refus(err)
+		}
+		out := &reponse{}
+		out.Body.Titre = in.Body.Titre
+		return out, nil
+	})
+}
+```
+
+## Éprouver le service
+
+Branche `preparer` et utilise `preparerEssai` pour créer clients, profils, comptes et données fictives dans la même transaction. Passe les tables métier à vider, ici `[]string{"notes"}`. Déclare la table et le SELECT de chaque lecture dans `preuves`. Mets Go et PostgreSQL dans le PATH et règle `PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE` sur une base jetable.
+
+```sh
+go run . contrat > contrat.json
+make verifier
+./banc demarrer --session 3600
+./banc preparer
+./banc arreter
+```
+
+La base seule fournit le compte d’essai `demo` et son mot de passe `EXEMPLE-demo`. Régénère et relis `contrat.json` quand tu changes les opérations, puis compare-le au contrat prévu.
+
+## Mettre en ligne
+
+Construis le binaire avec `go build -o service .` puis lance `./service servir`.
+`SERVICE_HOTE` et `SERVICE_PORT` fixent l’écoute, `127.0.0.1` et `8150` par défaut.
+Règle `PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE` sur la base du service.
+Fournis les identifiants PostgreSQL au processus, par exemple via `PGPASSFILE`.
+Au démarrage, le service applique les fichiers SQL embarqués dans l’ordre des noms, une fois chacun.
+Ajoute un nouveau fichier pour chaque évolution de schéma.
+Crée le premier client, profil et compte dans PostgreSQL avec ton outil d’amorçage. Pour `personnes`, tire un sel aléatoire de 16 octets et calcule `empreinteMotDePasse` (PBKDF2-SHA256, 600 000 itérations, 32 octets).
+Livre le binaire. Garde le script `banc`, ses commandes de préparation et de changement de profil, et les comptes d’essai pour la base jetable.
+Place un relais HTTPS devant l’écoute HTTP du service.
