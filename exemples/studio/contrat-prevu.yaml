@@ -17,7 +17,7 @@ servers:
   - url: https://studio-lucioles.example
     x-atelier-environment: demo
 security:
-  - JetonStudio: []
+  - Jeton: []
 paths:
   /sessions:
     post:
@@ -42,6 +42,7 @@ paths:
               schema: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/Illisible' }
         '401': { $ref: '#/components/responses/Identification' }
+        '413': { $ref: '#/components/responses/TropGrand' }
         '422': { $ref: '#/components/responses/Invalide' }
         '429':
           description: Limite de connexion atteinte pour cet identifiant. Le délai est dans l’en-tête Retry-After.
@@ -107,6 +108,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Probleme' }
+        '413': { $ref: '#/components/responses/TropGrand' }
         '422': { $ref: '#/components/responses/Invalide' }
         '500':
           description: Échec interne avant la trace, aucune réservation conservée.
@@ -115,13 +117,18 @@ paths:
               schema: { $ref: '#/components/schemas/Probleme' }
 components:
   securitySchemes:
-    JetonStudio:
+    Jeton:
       type: http
       scheme: bearer
       description: Jeton individuel opaque obtenu par entrer.
   responses:
     Illisible:
       description: Corps absent ou illisible, que certaines piles refusent en 422.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Probleme' }
+    TropGrand:
+      description: Corps au-delà de la taille admise par la pile, 32 Mio au plus.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Probleme' }
