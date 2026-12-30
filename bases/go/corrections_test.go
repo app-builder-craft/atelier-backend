@@ -37,6 +37,16 @@ func TestMetadonneeInconnue(t *testing.T) {
 	}, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
 }
 
+func TestStatutsPubliesExacts(t *testing.T) {
+	for chemin, operations := range apiService(http.NewServeMux(), service{}).OpenAPI().Paths {
+		for _, op := range []*huma.Operation{operations.Get, operations.Post, operations.Put, operations.Patch, operations.Delete} {
+			if op != nil && op.Responses["default"] != nil {
+				t.Errorf("%s %s publie une réponse sans statut exact", op.Method, chemin)
+			}
+		}
+	}
+}
+
 func TestCorpsCommun(t *testing.T) {
 	mux := http.NewServeMux()
 	api := apiService(mux, service{})
