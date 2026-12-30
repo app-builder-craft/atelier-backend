@@ -2,7 +2,7 @@
 
 ## Documentation installée
 
-Lis `php --version`, `composer show` et `composer.lock`. Prends la branche de documentation correspondant à la majeure installée, puis vérifie l’API au tag exact ou dans `vendor/`. Lis aussi `php artisan help <commande>`. [Requêtes Laravel 13 en Markdown](https://raw.githubusercontent.com/laravel/docs/refs/heads/13.x/requests.md), [source Laravel v13.49.0](https://raw.githubusercontent.com/laravel/framework/v13.49.0/src/Illuminate/Http/Request.php), [Sanctum v4.5.0](https://raw.githubusercontent.com/laravel/sanctum/v4.5.0/src/Guard.php), [Scramble v0.13.55](https://raw.githubusercontent.com/dedoc/scramble/v0.13.55/README.md).
+Lis `php --version`, `composer show` et `composer.lock`. Prends la branche de documentation correspondant à la majeure installée, puis vérifie l’API au tag exact ou dans `vendor/`. Lis aussi `php artisan help <commande>`. [Requêtes Laravel 13 en Markdown](https://raw.githubusercontent.com/laravel/docs/refs/heads/13.x/requests.md), [source Laravel v13.50.0](https://raw.githubusercontent.com/laravel/framework/v13.50.0/src/Illuminate/Http/Request.php), [Sanctum v4.5.0](https://raw.githubusercontent.com/laravel/sanctum/v4.5.0/src/Guard.php), [Scramble v0.13.55](https://raw.githubusercontent.com/dedoc/scramble/v0.13.55/README.md).
 
 Garde `CorpsBorne` (8 Mio) sur le JSON. Pour la seule route du fichier, utilise `withoutMiddleware(CorpsBorne::class)` et valide la taille du fichier sur cette route. Le point d’entrée transmet `$_FILES` à `Request`. Règle `upload_max_filesize` et `post_max_size` côté PHP pour admettre cette taille et l’enveloppe multipart. [Laravel](https://raw.githubusercontent.com/laravel/docs/refs/heads/13.x/middleware.md#excluding-middleware) · [PHP](https://www.php.net/manual/en/ini.core.php#ini.post-max-size)
 
@@ -22,13 +22,13 @@ Pour inclure les dépendances indirectes, retire `--direct`. [Documentation](htt
 
 ## Créer
 
-Versions vérifiées le 29 décembre 2026. Relis les dernières versions stables avant de les reprendre.
+Versions vérifiées le 30 décembre 2026. Relis les dernières versions stables avant de les reprendre.
 
 ```bash
 composer create-project -n --prefer-dist --no-install --no-scripts laravel/laravel laravel 13.11.0
 cd laravel
-composer require -n --no-update laravel/framework:13.49.0 laravel/sanctum:4.5.0
-composer require -n --dev --no-update phpunit/phpunit:12.5.52 laravel/pint:1.33.0 \
+composer require -n --no-update laravel/framework:13.50.0 laravel/sanctum:4.5.0
+composer require -n --dev --no-update phpunit/phpunit:13.5.7 laravel/pint:1.33.0 \
   phpstan/phpstan:2.4.1 larastan/larastan:3.16.0 dedoc/scramble:0.13.55 laravel/boost:2.11.2
 composer update -n --prefer-dist
 APP_KEY="$(php artisan key:generate --show --no-ansi -n)"; export APP_KEY

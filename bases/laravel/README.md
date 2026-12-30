@@ -1,6 +1,6 @@
 # Service Laravel
 
-Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 16, puis lance `composer install`.
+Installe PHP 8.6 avec `pdo_pgsql`, Composer et PostgreSQL 19, puis lance `composer install`.
 
 ## Écrire le métier
 

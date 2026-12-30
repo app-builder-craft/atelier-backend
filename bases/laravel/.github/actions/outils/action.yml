@@ -5,11 +5,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
+    - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
       with:
-        php-version: '8.5'
+        php-version: '8.6'
         extensions: pdo_pgsql, mbstring, dom, curl
-        tools: composer:2
+        tools: composer:2.11.4
         coverage: none
     - shell: bash
       working-directory: ${{ inputs.service }}

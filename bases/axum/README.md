@@ -102,7 +102,7 @@ Termine avec `./banc arreter`. Exporte avec
 ## Mettre en ligne
 
 Compile avec `cargo build --release --locked`.
-Renseigne `PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE` pour PostgreSQL 16 avec `pgcrypto`.
+Renseigne `PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE` pour PostgreSQL 19 avec `pgcrypto`.
 Lance le binaire avec `servir 3600` pour une durée de session d’une heure.
 Les migrations s’appliquent au démarrage, avant l’écoute.
 Sur la base migrée, insère le premier client et son profil, puis la personne qui les référence.

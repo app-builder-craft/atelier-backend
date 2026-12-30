@@ -104,8 +104,8 @@ try {
   process.env.SERVICE_BANC = fileURLToPath(new URL('../banc', import.meta.url))
   process.env.SERVICE_ETAT = travail + '/service.json'
   if (!process.env.PGHOST) {
-    if (!/PostgreSQL\) 16\./.test(await commande('initdb', ['--version']))) {
-      throw new Error('Placer les binaires PostgreSQL 16 dans le PATH')
+    if (!/PostgreSQL\) 19\./.test(await commande('initdb', ['--version']))) {
+      throw new Error('Placer les binaires PostgreSQL 19 dans le PATH')
     }
     const data = travail + '/data'
     Object.assign(process.env, { PGHOST: travail, PGPORT: '55432', PGUSER: 'studio', PGDATABASE: 'postgres' })
