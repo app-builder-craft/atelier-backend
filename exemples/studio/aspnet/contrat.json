@@ -352,7 +352,14 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Jeton": [
+              "/studio#reserver"
+            ]
+          }
+        ]
       }
     }
   },

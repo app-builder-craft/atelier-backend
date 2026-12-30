@@ -4,14 +4,16 @@ Depuis l’atelier, lance `./creer.sh axum ../mon-service`. Renseigne `NOM`, `DE
 `ADRESSE` (l’URL publiée) et `PREFIXE` dans `src/metier.rs`.
 Le premier routeur de `metier::routes` exige une session. Une opération sans
 droit déclaré est ouverte à **toute** session. Le second routeur reçoit les
-opérations publiques, annotées avec `security()`.
+opérations publiques, annotées avec `security()`. L’écran lit le droit posé par
+`avec_droit` sous la forme `chemin#action` si le menu porte l’action, ou `action` seule.
 
 ## Modifier une cible
 
 Place ce code dans `src/metier/cible.rs`. Dans `src/metier.rs`, ajoute
 `mod cible;`, monte `cible::routes()` en premier dans le couple de routeurs
 et déclare `&cible::FERMEE` dans `MOTIFS`. Accorde le chemin `/cibles` et
-l’action `renommer` aux profils concernés et réutilise-les dans `MENU`.
+l’action `renommer` aux profils concernés et réutilise le droit dans `MENU` avec
+`Menu { titre: "Cibles", chemin: cible::RENOMMER.chemin, actions: &[cible::RENOMMER.action] }`.
 
 Dans `preparer`, passe `&["cibles"]` à `Comptes::preparer` pour réinitialiser
 la table avec le reste des données d’essai. Ajoute une migration avec
@@ -20,17 +22,17 @@ la table avec le reste des données d’essai. Ajoute une migration avec
 ```rust
 use crate::{
     base::Droit,
-    http::{Acces, Path, Service, autoriser},
+    http::{Acces, Path, Service, avec_droit},
     modeles::ObjetJson,
     probleme::{Motif, Probleme, Refus},
 };
-use axum::{Extension, Json, middleware::from_fn_with_state};
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 pub const FERMEE: Motif = Motif::new("fermee", 409, "Cible fermée");
-const RENOMMER: Droit = Droit {
+pub const RENOMMER: Droit = Droit {
     chemin: "/cibles",
     action: "renommer",
 };
@@ -47,9 +49,7 @@ struct Demande {
 }
 
 pub fn routes() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(renommer))
-        .route_layer(from_fn_with_state(RENOMMER, autoriser))
+    OpenApiRouter::new().routes(avec_droit(routes!(renommer), RENOMMER))
 }
 
 #[utoipa::path(post, path = "/cibles/{id}", params(("id" = String, Path)), request_body = Demande,

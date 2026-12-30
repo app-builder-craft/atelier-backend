@@ -37,8 +37,20 @@ internal static class Contrat
         });
         options.AddOperationTransformer((operation, contexte, _) =>
         {
-            if (contexte.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any())
+            var metadonnees = contexte.Description.ActionDescriptor.EndpointMetadata;
+            if (metadonnees.OfType<IAllowAnonymous>().Any())
                 operation.Security = [];
+            else
+            {
+                var menu = contexte.ApplicationServices.GetRequiredService<PageMenu[]>();
+                var droits = metadonnees.OfType<Droit>().Select(droit =>
+                {
+                    var page = menu.FirstOrDefault(page => page.Actions.Contains(droit));
+                    return page is null ? droit.Action : $"{page.Chemin}#{droit.Action}";
+                }).Distinct(StringComparer.Ordinal).ToList();
+                if (droits.Count > 0)
+                    operation.Security = [new() { [new(SchemaJeton, contexte.Document)] = droits }];
+            }
             return Task.CompletedTask;
         });
         options.AddSchemaTransformer((schema, contexte, _) =>

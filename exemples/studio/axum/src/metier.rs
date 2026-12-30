@@ -4,17 +4,13 @@ mod http;
 mod modeles;
 mod reservations;
 
-use axum::middleware::from_fn_with_state;
 use serde_json::Value;
 use sqlx::PgPool;
-use utoipa_axum::{
-    router::{OpenApiRouter, UtoipaMethodRouterExt},
-    routes,
-};
+use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     base::{Droit, Erreur, Menu},
-    http::autoriser,
+    http::avec_droit,
     probleme::Motif,
 };
 
@@ -48,9 +44,9 @@ pub const PREUVES: &[(&str, &str)] = &[
 
 pub fn routes() -> (OpenApiRouter, OpenApiRouter) {
     use http::{__path_lister, __path_reserver, lister, reserver};
-    let protegees = OpenApiRouter::new().routes(routes!(lister)).routes(
-        routes!(reserver).map(|route| route.route_layer(from_fn_with_state(RESERVER, autoriser))),
-    );
+    let protegees = OpenApiRouter::new()
+        .routes(routes!(lister))
+        .routes(avec_droit(routes!(reserver), RESERVER));
     (protegees, OpenApiRouter::new())
 }
 

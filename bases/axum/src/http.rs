@@ -2,7 +2,7 @@ use axum::{
     Extension, Json, Router,
     extract::{FromRequestParts, Path as AxumPath, Request, State},
     http::{HeaderMap, StatusCode, header, request::Parts},
-    middleware::{Next, from_fn},
+    middleware::{Next, from_fn, from_fn_with_state},
     response::{NoContent, Response},
 };
 use serde::de::DeserializeOwned;
@@ -11,7 +11,10 @@ use utoipa::openapi::{
     OpenApi, SecurityRequirement, Server,
     security::{Http, HttpAuthScheme, SecurityScheme},
 };
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_axum::{
+    router::{OpenApiRouter, UtoipaMethodRouter},
+    routes,
+};
 
 use crate::{
     base::{self, Droit, Identite},
@@ -115,6 +118,43 @@ pub async fn autoriser(
         .ok_or(Refus::Identification)?
         .exiger(droit)?;
     Ok(suite.run(requete).await)
+}
+
+pub fn avec_droit(
+    (schemas, mut chemins, routes): UtoipaMethodRouter,
+    droit: Droit,
+) -> UtoipaMethodRouter {
+    let nom = if metier::MENU
+        .iter()
+        .any(|page| page.chemin == droit.chemin && page.actions.contains(&droit.action))
+    {
+        format!("{}#{}", droit.chemin, droit.action)
+    } else {
+        droit.action.to_owned()
+    };
+    let securite = SecurityRequirement::new("Jeton", [nom]);
+    for chemin in chemins.paths.values_mut() {
+        for operation in [
+            &mut chemin.get,
+            &mut chemin.put,
+            &mut chemin.post,
+            &mut chemin.delete,
+            &mut chemin.options,
+            &mut chemin.head,
+            &mut chemin.patch,
+            &mut chemin.trace,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            operation.security = Some(vec![securite.clone()]);
+        }
+    }
+    (
+        schemas,
+        chemins,
+        routes.route_layer(from_fn_with_state(droit, autoriser)),
+    )
 }
 
 /// Ouvre une session personnelle sans prolongation (une heure par défaut).

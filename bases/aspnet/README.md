@@ -6,7 +6,7 @@ Installer le SDK de `global.json`, PostgreSQL, `curl` et `jq`. Configurer une ba
 ## Écrire le métier
 
 Remplacer `Service/Program.cs` par cet exemple. Le client et la personne viennent de la session.
-Une opération sans droit déclaré est ouverte à **toute** session. Réserver `AllowAnonymous()` aux opérations publiques.
+Une opération sans droit déclaré est ouverte à **toute** session. L’écran lit le droit posé par `Exiger` sous la forme `chemin#action` si le menu porte l’action, ou `action` seule. Réserver `AllowAnonymous()` aux opérations publiques.
 
 ```csharp
 using Atelier;
@@ -20,7 +20,8 @@ var archivee = new Refus.Motif(409, "archivee", "Fiche archivée");
 await Hote.Executer(args, new("Fiches", "https://fiches.example", "urn:fiches"), app =>
     modifier.Exiger(app.MapPost("/fiches/{id}", Modifier)).DecrireCorps<Modification>().DecrireRefus(
         Refus.Identification, Refus.Interdit, Refus.Illisible, Refus.Format, Refus.Volumineux,
-        Refus.Invalide, Refus.Introuvable, archivee, Refus.Interne));
+        Refus.Invalide, Refus.Introuvable, archivee, Refus.Interne),
+    [new("Fiches", "/fiches", [modifier])]);
 
 async Task<Results<Ok<Fiche>, ProblemHttpResult>> Modifier(string id, HttpContext http, NpgsqlDataSource source, CancellationToken ct)
 {
