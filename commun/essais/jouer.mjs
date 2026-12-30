@@ -37,7 +37,7 @@ async function bilan(attendus) {
   resultat.suites.forEach(lire)
   const declares = new Map()
   for (const spec of essais) {
-    const id = spec.title.match(/^([A-Z][0-9]{2,})\s/)?.[1]
+    const id = spec.title.match(/^([A-Z]{1,3}[0-9]{2,})\s/)?.[1]
     if (!attendus.includes(id)) erreur(`BILAN INVALIDE · essai inattendu · ${spec.title}`)
     declares.set(id, [...(declares.get(id) ?? []), ...spec.tests])
   }

@@ -69,6 +69,8 @@ NOMBRE=4000 garde 'livré · liste incomplète' refuse 'main.go'
 TETE_LUE=d garde 'livré · tête changée' refuse 'main.go'
 garde 'livré · attente retirée' accepte 'attentes/ATTENTES.md' 100644 '-  | R01 |'
 juger 'garde · livré · attente retirée annoncée' 1 "$(grep -c 'Attentes retirées.*R01' "$travail/garde.log" || true)"
+garde 'livré · règle à venir retirée' accepte 'attentes/ATTENTES.md' 100644 '-| CP01 **à venir** | A |'
+juger 'garde · livré · règle à venir retirée annoncée' 1 "$(grep -c 'Attentes retirées.*CP01' "$travail/garde.log" || true)"
 jq -n '[{filename:"main.go", previous_filename:"essais/ancien.mjs"}]' > "$travail/pr.json"
 jq -n '{truncated:false, tree:[]}' > "$travail/arbre-gh.json"
 (cd "$travail" && DEPOT=a/b NUMERO=1 NOMBRE=1 SOURCE=a/b TETE=c bash service.sh > garde.log 2>&1) && obtenu=accepte || obtenu=refuse
