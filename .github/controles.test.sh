@@ -48,7 +48,16 @@ jq -n '{truncated: false, tree: [{path: "exemples/studio/go/a", mode: "100644"}]
 juger 'garde · un nom de fichier piégé reste une seule annonce' 'refuse 0' "$obtenu $(grep -c '^::warning::faux' "$travail/garde.log" || true)"
 garde 'une base et les attentes d’une pile' refuse "bases/go/main.go bases/go/attentes/donnees.json"
 garde 'une base et les outils d’une pile' refuse "bases/go/main.go bases/go/.github/actions/outils/action.yml"
+garde 'une base et son lanceur' refuse "bases/go/main.go bases/go/verifier"
+garde 'base · documentation et lanceur' accepte "bases/go/README.md bases/go/verifier"
+garde 'studio · code et lanceur' refuse "$S/go/main.go $S/go/verifier"
+garde 'studio · code et documentation de la pile' accepte "$S/go/main.go $S/go/README.md"
+garde 'studio · code et documentation des contrôles' refuse "$S/go/main.go $S/README.md"
 SCRIPT_GARDE=service.sh
+garde 'livré · code et lanceur' refuse 'main.go verifier'
+garde 'livré · guide et règles' accepte 'AGENTS.md attentes/ATTENTES.md'
+garde 'livré · documentation et lanceur' accepte 'README.md verifier'
+garde 'livré · Markdown imbriqué et lanceur' refuse 'dossier/notice.md verifier'
 garde 'livré · code seul' accepte 'main.go banc README.md'
 garde 'livré · attentes et essais seuls' accepte 'attentes/ATTENTES.md essais/metier.spec.mjs'
 garde 'livré · code et attentes' refuse 'main.go attentes/ATTENTES.md'
@@ -58,7 +67,7 @@ garde 'livré · lien' refuse 'main.go' 120000
 garde 'livré · sous-module' refuse 'module' 160000
 NOMBRE=4000 garde 'livré · liste incomplète' refuse 'main.go'
 TETE_LUE=d garde 'livré · tête changée' refuse 'main.go'
-garde 'livré · attente retirée' accepte 'attentes/ATTENTES.md' 100644 '-| R01 |'
+garde 'livré · attente retirée' accepte 'attentes/ATTENTES.md' 100644 '-  | R01 |'
 juger 'garde · livré · attente retirée annoncée' 1 "$(grep -c 'Attentes retirées.*R01' "$travail/garde.log" || true)"
 jq -n '[{filename:"main.go", previous_filename:"essais/ancien.mjs"}]' > "$travail/pr.json"
 jq -n '{truncated:false, tree:[]}' > "$travail/arbre-gh.json"

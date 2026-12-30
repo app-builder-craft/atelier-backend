@@ -28,8 +28,8 @@ jobs:
           # La liste des fichiers suit la PR, l'arbre suit un commit : exiger qu'ils parlent du même.
           test "$(gh api "repos/$DEPOT/pulls/$NUMERO" --jq .head.sha)" = "$TETE"
           jq -rn --argjson nombre "$NOMBRE" --slurpfile fichiers fichiers.json --slurpfile arbre arbre.json '
-            def juge: test("^(\\.github/|commun/|creer\\.sh$|exemples/studio/(essais/|ATTENTES\\.md$|BANC\\.md$|contrat-prevu\\.yaml$|donnees\\.json$|assembler\\.sh$)|bases/[^/]+/(\\.github/|attentes/|essais/))");
-            def service: test("^(exemples/studio|bases)/[^/]+/") and (juge | not);
+            def juge: test("^(\\.github/|commun/|creer\\.sh$|exemples/studio/(essais/|ATTENTES\\.md$|BANC\\.md$|README\\.md$|contrat-prevu\\.yaml$|donnees\\.json$|assembler\\.sh$)|bases/[^/]+/(\\.github/|attentes/|essais/)|(?:exemples/studio|bases)/[^/]+/verifier$)");
+            def service: test("^(exemples/studio|bases)/[^/]+/") and (juge | not) and (test("^(exemples/studio|bases)/[^/]+/[^/]+\\.md$") | not);
             def liste: map(tojson) | join(", "); # un nom étrange reste sur une ligne
             $fichiers[0] as $f | $arbre[0] as $a
             | [$f[] | .filename, (.previous_filename // empty)] | unique as $chemins
@@ -39,7 +39,7 @@ jobs:
             | [$chemins[] | select(service) | select(. as $c | [$retires[] | . as $d | $c | startswith($d)] | any | not)] as $services
             | [$a.tree[] | select(.mode == "120000" or .mode == "160000") | .path] as $liens
             | [$f[] | select(.filename | endswith("/ATTENTES.md")) | (.patch // "") | split("\n")[]
-               | select(test("^-\\| [A-Z][0-9]{2,} \\|")) | split(" ")[1]] as $retirees
+               | capture("^-[ \\t]*\\|?[ \\t]*(?<id>[A-Z][0-9]{2,})[ \\t]*\\|").id] as $retirees
             | (if ($f | length) != $nombre or $a.truncated then "refus\tListe de fichiers incomplète : la PR est trop grande pour être contrôlée." else empty end),
               (if ($liens | length) > 0 then "refus\tLien symbolique ou sous-module interdit : \($liens | liste)" else empty end),
               (if ($juges | length) > 0 and ($services | length) > 0

@@ -86,9 +86,11 @@ test('C17 Un caractère nul dans l’identifiant donne un refus ordinaire', ({ s
   studio.refus(entrer({ ...entree('nora'), identifiant: 'nora\0' }), [401, 422], { 401: 'identification', 422: 'invalide' }))
 test('C18 Refuser une demande de connexion démesurée', ({ studio }) =>
   studio.refus(entrer({ ...entree('nora'), mot_de_passe: enorme }), 413, 'invalide'))
+test('C19 Refuser un espace ajouté à la fin du bon mot de passe', ({ studio }) =>
+  studio.refus(entrer({ ...entree('nora'), mot_de_passe: entree('nora').mot_de_passe + ' ' }), 401, 'identification'))
 test('D01 Révoquer uniquement le jeton a, garder b et la session de Noe', async ({ studio }) => {
   const { a, b, noe } = await deconnexion(studio)
-  await studio.refus(lister(a), 401, 'identification')
+  await studio.refuserSession(a)
   await studio.lister(b)
   await studio.lister(noe)
 })
@@ -395,8 +397,8 @@ test.describe('Sessions de courte durée', () => {
     await jusqua(fin, duree + 1000)
     return jeton
   }
-  test('A03 Refuser la liste avec une session expirée', async ({ studio }) =>
-    studio.refus(lister(await expire(studio)), 401, 'identification'))
+  test('A03 Refuser toutes les opérations fermées à une session expirée', async ({ studio }) =>
+    studio.refuserSession(await expire(studio)))
   test('A06 Refuser la réservation avec une session expirée', async ({ studio }) =>
     studio.refus(reserver(await expire(studio)), 401, 'identification'))
   test('A09 Refuser la déconnexion avec une session expirée', async ({ studio }) =>

@@ -1,6 +1,6 @@
 # Construire un service
 
-Un service construit ici est un projet ordinaire de sa pile. Aucun générateur, aucune couche cachée. Ce guide dit seulement ce qu'une IA oublie ou croit à tort, et comment le prouver. Pour le reste, suis les aides officielles de la version installée.
+Enregistre d’abord le dépôt livré tel quel avec `git add . && git commit -m 'chore: enregistrer la base livrée'`.
 
 ## Écrire ses attentes
 
@@ -8,15 +8,15 @@ La demande tient en une phrase du propriétaire. Ajoute une ligne par exemple da
 
 Fais relire et geler les attentes et le contrat prévu avant d’écrire le métier. Celui qui écrit les essais ne lit pas le service. Celui qui écrit le service ne lit pas les essais. Corrige une attente ambiguë dans une PR séparée du service.
 
-Pour un ajout, trois PR :
+Pour un ajout, ouvre trois PR.
 
-1. **Les règles.** Écris `**à venir**` dans la ligne de chaque nouvel exemple, et `x-stability-level: draft` sous la nouvelle opération du contrat prévu. L'essai existe déjà. Il est joué et affiché, sans bloquer.
+1. **Les règles.** Écris `**à venir**` dans la ligne de chaque nouvel exemple, et `x-stability-level: draft` sous la nouvelle opération du contrat prévu. Écris et joue l’essai dès cette PR. Seul son échec fonctionnel est toléré. GitHub Actions signale le nombre de règles à venir.
 2. **Le service.** Le bilan dit quelles règles à venir sont déjà tenues.
 3. **L'exigence.** Retire ces marques : les règles bloquent désormais toute PR.
 
 ## Règles du service
 
-- **Fermé par défaut, et dit pour chaque opération.** Toute opération exige une session. Le contrat prévu dit laquelle exige en plus un droit : `security: [{ Jeton: ['/page#action'] }]`, sous le nom que l'écran lit dans le menu. Une opération publique, ou ouverte à toute personne connectée, est nommée dans les attentes avec son exemple. Un droit oublié dans le code ou une route en trop fait donc échouer A07. A07 compare des déclarations : que le droit refuse vraiment se prouve par une ligne où une personne connectée sans ce droit reçoit 403.
+- **Fermé par défaut, et dit pour chaque opération.** Toute opération exige une session. Le contrat prévu dit laquelle exige en plus un droit : `security: [{ Jeton: ['/page#action'] }]`, sous le nom que l’écran lit dans le menu. Si l’action apparaît sur deux pages, publie la première dans l’ordre du menu. Une opération publique, ou ouverte à toute personne connectée, est nommée dans les attentes avec son exemple. Un droit oublié dans le code ou une route en trop fait donc échouer A07. Pour chaque opération avec droit, prouve un succès et un refus 403 avec une session valide. Le code du refus est `interdit`.
 - **Trois questions distinctes, dans cet ordre.** Qui est-ce (401) ? A-t-il le droit de cette action (403) ? Cette cible est-elle à son client (404, comme si elle n'existait pas) ? Voir une liste ne donne pas le droit d'agir dessus.
 - **La personne et le client viennent de la session**, jamais de la demande : ni du corps, ni de l'adresse, ni d'un en-tête. Un relais ou une passerelle placés devant peuvent filtrer des en-têtes ; le service reste sûr sans eux. Filtre aussi les listes. Relis le droit à chaque appel : une session ouverte ne garde pas un droit retiré.
 - **Corps fermé.** Un champ inconnu est refusé (422), à tous les niveaux.
@@ -25,7 +25,7 @@ Pour un ajout, trois PR :
 - **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure, l'état et le droit qui décident **après** avoir obtenu le verrou.
 - **Une reprise après réponse perdue** retrouve le premier résultat, sans seconde écriture.
 - **La connexion est limitée**, les sessions expirent et se révoquent.
-- Menu, chemins et actions permises viennent du service. Les cacher à l'écran ne protège rien.
+- Menu, chemins et actions permises viennent du service.
 
 ## Preuves
 
@@ -35,9 +35,15 @@ Pour un ajout, trois PR :
 - Un serveur qui ne démarre pas n'est jamais une faute détectée ni un refus réussi.
 - Toutes les attentes gelées sont jouées, une fois chacune, sans reprise ni omission.
 
-## Contrat
+## Contrôler
 
-L'outil natif de la pile exporte l'OpenAPI depuis le code. Compare-le au contrat prévu, lis chaque écart, corrige à la source. Ne retouche jamais le fichier exporté. Il décrit la **forme** des réponses, pas les valeurs du jour : une liste d'une seule entrée reste une liste, sinon l'écran casse à la deuxième. Une fois accepté, c'est lui qui fait foi pour l'écran.
+Exporte l’OpenAPI depuis le code et corrige les écarts à la source. Éprouve le service sur une base PostgreSQL jetable, dans cet ordre.
+
+1. `./verifier`
+2. `oasdiff breaking --fail-on ERR attentes/contrat-prevu.yaml contrat.json`
+3. `cd essais && bun install --frozen-lockfile --ignore-scripts && bun run test`
+
+Le contrat exporté décrit la forme des réponses et fait foi pour l’écran.
 
 ## Fautes surprises avant la remise
 

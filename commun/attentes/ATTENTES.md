@@ -29,8 +29,9 @@ Les refus suivent le contrat prévu, ne divulguent aucun secret et laissent les 
 | C15 | Identifiant inconnu | Six `POST /sessions` en moins d'une minute → cinq 401 puis 429 | Seuls les échecs sont comptés |
 | C17 | A, sans session | `POST /sessions E(A)` avec un caractère nul dans l'identifiant → 401 ou 422 | Aucune session |
 | C18 | A, sans session | `POST /sessions E(A)` avec un mot de passe de 32 Mio → 413 | Aucune session |
-| D01 | A avec deux sessions et B avec une session | `DELETE /sessions` avec le premier jeton de A → 204, à nouveau → 401, les deux autres jetons → 204 chacun | Chaque appel réussi révoque uniquement le jeton présenté |
+| C19 | A, sans session | `POST /sessions E(A)` avec un espace ajouté à la fin du bon mot de passe → 401 | Aucune session |
+| D01 | A avec deux sessions et B avec une session | `DELETE /sessions` avec le premier jeton de A → 204, toutes les opérations fermées avec ce jeton → 401, les deux autres jetons → 204 chacun | Chaque appel réussi révoque uniquement le jeton présenté |
 | A02 | Anonyme avec un jeton inventé | `DELETE /sessions` → 401 | Aucune révocation |
-| A03 | A avec une session à durée courte | `DELETE /sessions` après expiration → 401 | Aucune révocation |
-| A07 | Anonyme | Toutes les opérations protégées du contrat publié → 401. L'accès publié de chaque opération est celui du contrat prévu, et les opérations ouvertes figurent dans les listes ci-dessus. | Aucune écriture métier |
+| A03 | A avec une session à durée courte | Toutes les opérations fermées après expiration → 401 | Aucune révocation |
+| A07 | Anonyme | Toutes les opérations protégées du contrat publié → 401. L'accès publié de chaque opération est celui du contrat prévu, et les listes ci-dessus correspondent au contrat prévu, brouillons compris. | Aucune écriture métier |
 | A11 | A avec un jeton valide | `DELETE /sessions` sous le schéma `Basic` → 401, sous `Bearer` → 204 | Seul l'appel sous Bearer révoque le jeton |

@@ -28,15 +28,15 @@ jobs:
           # La liste des fichiers suit la PR, l'arbre suit un commit : exiger qu'ils parlent du même.
           test "$(gh api "repos/$DEPOT/pulls/$NUMERO" --jq .head.sha)" = "$TETE"
           jq -rn --argjson nombre "$NOMBRE" --slurpfile fichiers fichiers.json --slurpfile arbre arbre.json '
-            def juge: test("^(\\.github/|attentes/|essais/)");
+            def juge: test("^(\\.github/|attentes/|essais/|verifier$)");
             def liste: map(tojson) | join(", "); # un nom étrange reste sur une ligne
             $fichiers[0] as $f | $arbre[0] as $a
             | [$f[] | .filename, (.previous_filename // empty)] | unique as $chemins
             | [$chemins[] | select(juge)] as $juges
-            | [$chemins[] | select(juge | not)] as $services
+            | [$chemins[] | select((juge | not) and (test("^[^/]+\\.md$") | not))] as $services
             | [$a.tree[] | select(.mode == "120000" or .mode == "160000") | .path] as $liens
             | [$f[] | select(.filename == "attentes/ATTENTES.md") | (.patch // "") | split("\n")[]
-               | select(test("^-\\| [A-Z][0-9]{2,} \\|")) | split(" ")[1]] as $retirees
+               | capture("^-[ \\t]*\\|?[ \\t]*(?<id>[A-Z][0-9]{2,})[ \\t]*\\|").id] as $retirees
             | (if ($f | length) != $nombre or $a.truncated then "refus\tListe de fichiers incomplète : la PR est trop grande pour être contrôlée." else empty end),
               (if ($liens | length) > 0 then "refus\tLien symbolique ou sous-module interdit : \($liens | liste)" else empty end),
               (if ($juges | length) > 0 and ($services | length) > 0

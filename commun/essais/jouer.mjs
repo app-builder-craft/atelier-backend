@@ -3,7 +3,8 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { banc, commande, donnees, service } from './banc.mjs'
-import { aVenir, ids, internes } from './attentes.mjs'
+import { aVenir, ids } from './attentes.mjs'
+import { droitsExiges } from './preuves.mjs'
 
 const debut = performance.now()
 const dossier = fileURLToPath(new URL('.', import.meta.url))
@@ -26,7 +27,7 @@ function erreur(message) {
   console.error(message)
 }
 
-async function bilan(attendus, internes) {
+async function bilan(attendus) {
   const resultat = JSON.parse(await readFile(rapport, 'utf8'))
   const essais = []
   function lire(suite) {
@@ -41,6 +42,7 @@ async function bilan(attendus, internes) {
     declares.set(id, [...(declares.get(id) ?? []), ...spec.tests])
   }
   let joues = 0, reussis = 0
+  const refus = new Set(), succes = new Set()
   for (const id of attendus) {
     const cas = declares.get(id) ?? []
     const essai = cas[0]
@@ -51,11 +53,6 @@ async function bilan(attendus, internes) {
     else if (essai.results.length > 1 || passage?.retry > 0) anomalie = 'rejoué'
     else if (essai.expectedStatus === 'skipped' || passage?.status === 'skipped') anomalie = 'sauté'
     else if (essai.expectedStatus !== 'passed' || !['passed', 'failed'].includes(passage?.status)) anomalie = 'interrompu ou marqué en échec'
-    if (aVenir.includes(id)) {
-      const tenue = !anomalie && passage.status === 'passed'
-      console.log(`${id} · à venir · ${tenue ? 'déjà tenue : retirez la marque dans une PR de règles' : anomalie ?? 'pas encore tenue'}`)
-      continue
-    }
     if (anomalie) {
       erreur(`BILAN INVALIDE · ${id} · ${anomalie}`)
       continue
@@ -65,19 +62,40 @@ async function bilan(attendus, internes) {
       erreur(`${id} · ${messages.join('\n')}`)
       continue
     }
+    const appels = (passage.annotations ?? []).filter(a => a.type === 'appel HTTP')
+    if (!appels.length) {
+      erreur(`BILAN INVALIDE · ${id} · aucun appel HTTP`)
+      continue
+    }
+    const reussi = passage.status === 'passed' && essai.status === 'expected'
+    if (reussi) {
+      for (const { description } of appels) {
+        const [nom, statut, connectee] = JSON.parse(description)
+        if (statut === 403 && connectee) refus.add(nom)
+        if (statut >= 200 && statut < 300) succes.add(nom)
+      }
+    }
+    if (aVenir.includes(id)) {
+      console.log(`${id} · à venir · ${reussi ? 'déjà tenue : retirez la marque dans une PR de règles' : 'pas encore tenue'}`)
+      continue
+    }
     joues++
     for (const a of passage.annotations ?? []) {
       if (a.type === 'preuve') {
         console.log(`${id} · ${a.description}`)
       }
     }
-    if (passage.status === 'passed' && essai.status === 'expected') reussis++
+    if (reussi) reussis++
     else erreur(`${id} · ${messages.some(m => m.includes('REFUS MANQUÉ')) ? 'REFUS MANQUÉ' : 'ATTENTE MANQUÉE'}\n${messages.join('\n')}`)
   }
   for (const e of resultat.errors) erreur(`PANNE DU BANC · ${e.message}`)
   const exiges = attendus.length - aVenir.length
   console.log(`${joues}/${exiges} joués, ${reussis} réussis sur ${exiges}${aVenir.length ? ` · ${aVenir.length} à venir` : ''}`)
-  if (internes.length) console.log(`Essais internes (hors bilan HTTP) · ${internes.join(', ')}`)
+  for (const nom of droitsExiges) {
+    if (!refus.has(nom)) erreur(`DROIT NON ÉPROUVÉ · ${nom} · aucun 403 avec une session valide`)
+    if (!succes.has(nom)) erreur(`DROIT NON ÉPROUVÉ · ${nom} · aucun succès HTTP`)
+  }
+  if (aVenir.length && process.env.GITHUB_ACTIONS === 'true') console.log(`::warning::${aVenir.length} règle(s) à venir`)
 }
 
 try {
@@ -105,7 +123,7 @@ try {
     env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: rapport },
   })
   const [code] = await once(processus, 'exit')
-  await bilan(ids.filter(id => !internes.includes(id)), internes)
+  await bilan(ids)
   if (code !== 0 && !aVenir.length) process.exitCode = 1
 } catch (e) {
   erreur(e.message.startsWith('PANNE DU BANC') ? e.message : `PANNE DU BANC · ${e.message}`)

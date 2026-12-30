@@ -53,6 +53,7 @@ function operations({ paths, security }) {
   return Object.entries(paths).flatMap(([modele, chemin]) => methodes.filter(m => chemin[m]).map(methode => {
     const regles = chemin[methode].security ?? security ?? []
     const publique = !regles.length || regles.some(regle => !Object.keys(regle).length)
+    const droits = regles.map(regle => Object.values(regle).flat().sort().join(' et '))
     const params = [...(chemin.parameters ?? []), ...(chemin[methode].parameters ?? [])]
     const url = modele.replace(/\{([^}]+)\}/g, (_, nom) => {
       const p = params.findLast(p => p.in === 'path' && p.name === nom)
@@ -60,11 +61,17 @@ function operations({ paths, security }) {
     })
     return {
       nom: `${methode.toUpperCase()} ${modele}`,
-      acces: publique ? 'publique' : regles.map(r => Object.values(r).flat().sort().join(' et ')).join(' ou ') || 'toute session',
-      appel: demande(methode.toUpperCase(), url),
+      acces: publique ? 'publique' : droits.includes('') ? 'toute session' : droits.sort().join(' ou '),
+      droit: !publique && !droits.includes(''),
+      brouillon: chemin[methode]['x-stability-level'] === 'draft',
+      appel: { ...demande(methode.toUpperCase(), url), modele },
     }
   }))
 }
+
+const prevues = operations(contrats.prevu)
+const publiees = operations(contrats.publie)
+export const droitsExiges = prevues.filter(o => o.droit && !o.brouillon).map(o => o.nom)
 
 export const test = playwright.extend({
   api: async ({}, utiliser) => {
@@ -133,18 +140,30 @@ async function appel(adresse, { methode, chemin, headers, body }) {
 
 export function verifier(reponse, demande, statuts, media, categorie) {
   exige([statuts].flat().includes(reponse.statut), `HTTP ${reponse.statut}, attendu ${statuts}`, categorie)
+  const descriptions = Object.keys(contrats).map(nom => [nom, decrite(nom, demande, reponse.statut, categorie)])
+  const vide = descriptions.filter(([, description]) => !Object.keys(description.content ?? {}).length)
+  for (const [nom] of vide) {
+    exige(reponse.octets.length === 0, `contrat ${nom} · HTTP ${reponse.statut} sans contenu : corps non vide`, categorie)
+  }
   if (reponse.statut === 204) {
-    for (const nom of Object.keys(contrats)) decrite(nom, demande, 204, categorie)
     exige(reponse.octets.length === 0 && !reponse.headers.has('content-length') &&
       !reponse.headers.has('transfer-encoding'), '204 vide', categorie)
-    return
   }
-  exige(reponse.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === media, `type ${media}`, categorie)
-  let corps
-  try { corps = JSON.parse(reponse.texte) } catch { exige(false, 'corps JSON illisible', categorie) }
-  for (const nom of Object.keys(contrats)) {
-    const valider = validateur(nom, demande, reponse.statut, media, categorie)
-    exige(valider(corps), `contrat ${nom} · ${ajv.errorsText(valider.errors)}`, categorie)
+  if (vide.length === descriptions.length) return
+  const recu = reponse.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+  media ??= recu
+  exige(media && recu === media, `type ${media ?? 'manquant'}`, categorie)
+  let corps = reponse.texte
+  if (media === 'application/json' || media.endsWith('+json')) {
+    try { corps = JSON.parse(corps) } catch { exige(false, 'corps JSON illisible', categorie) }
+  }
+  for (const [nom, description] of descriptions) {
+    const contenu = description.content?.[media]
+    exige(contenu, `corps ${media} non décrit dans le contrat ${nom} · ${demande.methode} ${demande.chemin} ${reponse.statut}`, categorie)
+    if (contenu.schema) {
+      const valider = validateur(nom, demande, reponse.statut, media, contenu.schema)
+      exige(valider(corps), `contrat ${nom} · ${ajv.errorsText(valider.errors)}`, categorie)
+    }
   }
   return corps
 }
@@ -165,11 +184,9 @@ function decrite(nom, demande, statut, categorie) {
   return reponse.$ref ? reponse.$ref.slice(2).split('/').reduce((objet, segment) => objet[segment], contrats[nom]) : reponse
 }
 
-function validateur(nom, demande, statut, media, categorie) {
+function validateur(nom, demande, statut, media, schema) {
   const cle = [nom, cheminContrat(contrats[nom], demande), demande.methode, statut, media].join(' ')
   if (!validateurs.has(cle)) {
-    const schema = decrite(nom, demande, statut, categorie).content?.[media]?.schema
-    exige(schema, `corps non décrit dans le contrat ${nom} : ${cle}`, categorie)
     try { validateurs.set(cle, ajv.compile(local(nom, schema))) } catch (e) { panne(false, `schéma du contrat ${nom} · ${e.message}`) }
   }
   return validateurs.get(cle)
@@ -183,6 +200,7 @@ export class Service {
   constructor(description) {
     this.description = description
     this.jetons = new Set([fictif])
+    this.sessions = new Map()
     this.prives = donnees.personnes.flatMap(p => [p.identifiant, p.mot_de_passe])
     this.secrets = [...this.prives, ...(donnees.clients ?? [])]
   }
@@ -230,11 +248,12 @@ export class Service {
   }
   probleme(reponse, appel, statut, type, categorie) {
     if (appel.methode === 'HEAD') {
-      egal(reponse.statut, statut, 'statut HEAD', categorie)
+      exige([statut].flat().includes(reponse.statut), `HTTP HEAD ${reponse.statut}, attendu ${statut}`, categorie)
       egal(reponse.octets.length, 0, 'HEAD sans corps', categorie)
-      decrite('prevu', appel, statut, categorie)
-      decrite('publie', appel, statut, categorie)
-      exige(/^Bearer(?:\s|$)/i.test(reponse.headers.get('www-authenticate') ?? ''), 'WWW-Authenticate Bearer', categorie)
+      for (const nom of Object.keys(contrats)) decrite(nom, appel, reponse.statut, categorie)
+      if (reponse.statut === 401) {
+        exige(/^Bearer(?:\s|$)/i.test(reponse.headers.get('www-authenticate') ?? ''), 'WWW-Authenticate Bearer', categorie)
+      }
       return
     }
     const corps = verifier(reponse, appel, statut, 'application/problem+json', categorie)
@@ -249,29 +268,45 @@ export class Service {
     return corps
   }
   async envoyer(demande, voie = 0) {
-    try { return await appel(this.description.adresses[voie], demande) } catch (e) {
+    const porteur = new Headers(demande.headers).get('authorization')?.match(/^Bearer +([^\s,]+)$/i)?.[1]
+    const connectee = (this.sessions.get(porteur) ?? 0) > Date.now()
+    let reponse
+    try { reponse = await appel(this.description.adresses[voie], demande) } catch (e) {
       throw new Error('PANNE DU BANC · transport HTTP · ' + e.message)
     }
+    const nom = `${demande.methode} ${cheminContrat(contrats.prevu, { ...demande, modele: undefined })}`
+    playwright.info().annotations.push({
+      type: 'appel HTTP', description: JSON.stringify([nom, reponse.statut, connectee]),
+    })
+    if (nom === 'DELETE /sessions' && reponse.statut === 204) this.sessions.delete(porteur)
+    return reponse
   }
   async sansSession() {
-    const publiees = operations(contrats.publie), prevues = operations(contrats.prevu)
     verifierEnsemble(
       ...publiees.map(({ nom, acces }) => () => {
         const prevue = prevues.find(o => o.nom === nom)
         exige(acces === prevue?.acces, `${nom} · accès publié : ${acces}, prévu : ${prevue?.acces ?? 'opération absente du contrat prévu'}`, 'REFUS MANQUÉ')
       }),
       ...[['publique', 'Opérations publiques'], ['toute session', 'Opérations ouvertes à toute session']].map(([acces, titre]) => () => {
-        const noms = publiees.filter(o => o.acces === acces).map(o => o.nom).sort()
-        egal(noms, ouvertes(titre), `${titre} · publiées [${noms.join(', ')}] · nommées dans les attentes [${ouvertes(titre).join(', ')}]`, 'REFUS MANQUÉ')
+        const noms = prevues.filter(o => o.acces === acces).map(o => o.nom).sort()
+        const nommees = ouvertes(titre)
+        egal(noms, nommees, `${titre} · prévues [${noms.join(', ')}] · nommées dans les attentes [${nommees.join(', ')}]`, 'REFUS MANQUÉ')
       }),
     )
+    await this.refuserSession()
+  }
+  async refuserSession(jeton) {
+    const erreurs = []
     for (const { nom, appel } of publiees.filter(o => o.acces !== 'publique')) {
+      const headers = { ...appel.headers }
+      if (jeton !== undefined) headers.authorization = 'Bearer ' + jeton
       try {
-        await this.refus(appel, 401, 'identification')
+        await this.refus({ ...appel, headers }, 401, 'identification')
       } catch (e) {
-        throw new Error(`${nom} · ${e.message}`)
+        erreurs.push(new Error(`${nom} · ${e.message}`))
       }
     }
+    if (erreurs.length) throw new AggregateError(erreurs, erreurs.map(e => e.message).join('\n'))
   }
   async refus(demande, statut, type) {
     const avant = await this.base()
@@ -287,13 +322,14 @@ export class Service {
     const avant = await this.base()
     const reponse = await this.envoyer(demande)
     egal(await this.base(), avant, 'tables annoncées inchangées')
-    egal(verifier(reponse, demande, statut, 'application/json'), attendu, 'corps de succès exact')
+    egal(verifier(reponse, demande, statut), attendu, 'corps de succès exact')
     this.discret(reponse, this.secrets, null)
     return reponse
   }
   async entrer(nom, attendu) {
     const demande = requete.entrer(entree(nom))
     const avant = await this.base()
+    const debut = Date.now()
     const reponse = await this.envoyer(demande)
     const corps = verifier(reponse, demande, 200, 'application/json')
     egal(corps.personne, { identifiant: nom }, 'personne de la session')
@@ -302,6 +338,7 @@ export class Service {
     this.discret(reponse, this.prives, publications)
     exige(corps.jeton.trim() && !this.jetons.has(corps.jeton), 'jeton neuf, opaque et non vide')
     this.jetons.add(corps.jeton)
+    this.sessions.set(corps.jeton, debut + this.description.duree * 1000)
     egal(await this.base(), avant, 'une connexion laisse les tables annoncées intactes')
     return corps.jeton
   }

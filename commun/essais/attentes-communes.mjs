@@ -47,10 +47,12 @@ test('C17 Refuser le caractère nul', ({ api }) =>
   api.refus(entrer({ ...entree(a), identifiant: a + '\0' }), [401, 422], { 401: 'identification', 422: 'invalide' }))
 test('C18 Refuser le corps démesuré', ({ api }) =>
   api.refus(entrer({ ...entree(a), mot_de_passe: enorme }), 413, 'invalide'))
+test('C19 Refuser un espace ajouté à la fin du bon mot de passe', ({ api }) =>
+  identification(api, entrer({ ...entree(a), mot_de_passe: entree(a).mot_de_passe + ' ' })))
 test('D01 Révoquer uniquement la session présentée', async ({ api }) => {
   const premier = await api.entrer(a), second = await api.entrer(a), autre = await api.entrer(b)
   await fermer(api, premier)
-  await identification(api, sortir(premier))
+  await api.refuserSession(premier)
   await fermer(api, second)
   await fermer(api, autre)
 })
@@ -72,6 +74,6 @@ test.describe('Session de courte durée', () => {
     const jeton = await api.entrer(a)
     const duree = donnees.dureeSessionExpireeSecondes * 1000
     await jusqua(Date.now() + duree, duree + 1000)
-    await identification(api, sortir(jeton))
+    await api.refuserSession(jeton)
   })
 })
