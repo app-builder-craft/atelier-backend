@@ -1,6 +1,6 @@
 # Construire un service
 
-Avant d’utiliser une API, lis sa documentation officielle pour la version installée ([profil](PROFIL.md)). Actualise régulièrement la pile vers les versions stables dans des PR dédiées. Relis les migrations, actualise les verrous et rejoue les contrôles. Justifie toute exception de dépréciation dans le code, au plus près de l’appel.
+Avant d’utiliser une API, lis sa documentation officielle pour la version installée ([profil](PROFIL.md)). Commence chaque travail par la commande de consultation des versions donnée dans le profil, et mets la pile à jour dans une PR dédiée. L’atelier s’améliore aussi : sa commande `mettre-a-jour` montre ce qu’il apporte à ce service, puis l’applique sur une branche propre. Justifie toute exception de dépréciation dans le code, au plus près de l’appel.
 
 ## Confirmer le besoin
 

@@ -125,7 +125,7 @@ if [[ $origine != "$cible" ]]; then
 fi
 
 # Une modification locale sur un fichier livré par l’atelier exige une décision.
-# Les ajouts propres à le service n’apparaissent pas dans ce filtre Git.
+# Les ajouts propres au service n’apparaissent pas dans ce filtre Git.
 bac diff --name-only --no-renames --diff-filter=DMRT -z "$avant" "$debut" > "$travail/ecarts"
 blocage=0
 while IFS= read -r -d '' chemin; do
@@ -176,7 +176,7 @@ printf '%s\n' "$mise_a_jour" | bac pack-objects --stdout --revs | git_service un
 
 exiger_propre
 [[ $(git_service rev-parse HEAD) == "$debut" ]] || refuser 'La branche a changé. Relancez l’aperçu.'
-# Éviter qu’une détection de renommage déplace un chemin appartenant à le service.
+# Éviter qu’une détection de renommage déplace un chemin appartenant au service.
 if ! git_service -c merge.renames=false -c rerere.enabled=false cherry-pick --strategy=ort "$mise_a_jour"; then
     if git_service rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null; then
         printf '%s\n' 'Mise à jour en cours dans Git. Résolvez les conflits, puis git add et git cherry-pick --continue, ou lancez git cherry-pick --abort.' >&2
