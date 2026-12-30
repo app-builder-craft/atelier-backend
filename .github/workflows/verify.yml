@@ -4,8 +4,54 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  # Base jetable des contrôles internes ; la suite commune démarre la sienne.
+  PGPORT: '55440'
+  PGUSER: studio
+  PGDATABASE: studio_tests
 jobs:
-  verify:
+  portee:
+    name: Services concernés
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      laravel: ${{ steps.calcul.outputs.laravel }}
+      go: ${{ steps.calcul.outputs.go }}
+      aspnet: ${{ steps.calcul.outputs.aspnet }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Éprouver les contrôles eux-mêmes
+        run: .github/controles.test.sh
+      # Un service est rejoué s'il change, ou si ce qui est commun change.
+      # La séparation entre un service et ce qui le juge est vérifiée par garde.yml.
+      - id: calcul
+        shell: bash
+        run: |
+          set -euo pipefail
+          piles=(laravel go aspnet)
+          for dossier in exemples/studio/*/; do
+            nom=$(basename "$dossier")
+            [[ " essais ${piles[*]} " == *" $nom "* ]] || { echo "::error::Service non déclaré dans verify.yml : $nom"; exit 1; }
+          done
+          touche() { ! git diff --no-renames --quiet HEAD^1 HEAD -- "$@"; }
+          commun=non
+          documents=(':(exclude)*.md' ':(exclude).gitignore')
+          services=("${piles[@]/#/:(exclude)exemples/studio/}")
+          if touche . "${documents[@]}" "${services[@]}" || touche exemples/studio/ATTENTES.md exemples/studio/BANC.md; then commun=oui; fi
+          for pile in "${piles[@]}"; do
+            joue=non
+            if [ -d "exemples/studio/$pile" ] && { [ $commun = oui ] || touche "exemples/studio/$pile"; }; then joue=oui; fi
+            echo "$pile=$joue" >> "$GITHUB_OUTPUT"
+          done
+          cat "$GITHUB_OUTPUT"
+
+  laravel:
+    name: Laravel
+    needs: portee
+    if: needs.portee.outputs.laravel == 'oui'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -18,33 +64,77 @@ jobs:
           extensions: pdo_pgsql, mbstring, dom, curl
           tools: composer:2
           coverage: none
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version-file: exemples/studio/essais/package.json
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: composer install -n --prefer-dist --no-progress
         working-directory: exemples/studio/laravel
-      - name: Contrôler le service Laravel
+      - name: Contrôler le service
         working-directory: exemples/studio/laravel
-        env:
-          DB_HOST: ${{ runner.temp }}/base
-          DB_PORT: '55440'
-          DB_USERNAME: studio
-          DB_DATABASE: studio_tests
-          DB_CONNECTION: pgsql
         run: |
-          mkdir -m 700 "$DB_HOST"
-          initdb -D "$DB_HOST/data" -U studio -E UTF8 --locale=C --auth-local=trust --auth-host=reject
-          pg_ctl -D "$DB_HOST/data" -l "$DB_HOST/base.log" -o "-k $DB_HOST -p $DB_PORT -c listen_addresses=" -w start
-          trap 'pg_ctl -D "$DB_HOST/data" -m fast -w stop' EXIT
-          createdb -h "$DB_HOST" -p "$DB_PORT" -U studio studio_tests
-          composer verify
-      - run: bun install --frozen-lockfile --ignore-scripts
-        working-directory: exemples/studio/essais
-      - name: Jouer toutes les attentes contre le service
-        working-directory: exemples/studio/essais
-        run: bun run test --pile laravel
+          export PGHOST="$RUNNER_TEMP/base" DB_CONNECTION=pgsql
+          export DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_DATABASE="$PGDATABASE"
+          ../base-jetable.sh composer verify
+      - uses: ./.github/actions/attentes
+        with:
+          pile: laravel
+
+  go:
+    name: Go
+    needs: portee
+    if: needs.portee.outputs.go == 'oui'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: exemples/studio/go/go.mod
+          cache: false
+      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Contrôler le service
+        working-directory: exemples/studio/go
+        run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh make verifier
+      - uses: ./.github/actions/attentes
+        with:
+          pile: go
+
+  aspnet:
+    name: ASP.NET
+    needs: portee
+    if: needs.portee.outputs.aspnet == 'oui'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: exemples/studio/aspnet/global.json
+      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Contrôler le service
+        working-directory: exemples/studio/aspnet
+        run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh ./verifier
+      - uses: ./.github/actions/attentes
+        with:
+          pile: aspnet
+
+  # Contrôle obligatoire. Un service non rejoué n'est admis que s'il n'était pas concerné.
+  verify:
+    needs: [portee, laravel, go, aspnet]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Exiger chaque service concerné
+        env:
+          RESULTATS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$RESULTATS"
+          jq -e '.portee as $p | $p.result == "success" and (del(.portee) | to_entries | all(
+            .value.result == "success" or (.value.result == "skipped" and $p.outputs[.key] == "non")
+          ))' <<< "$RESULTATS"

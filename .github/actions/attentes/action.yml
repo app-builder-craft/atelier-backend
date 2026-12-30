@@ -1,0 +1,32 @@
+name: Jouer les attentes communes
+description: Compare le contrat de la pile au contrat prévu, puis joue toutes les attentes contre le vrai service.
+inputs:
+  pile:
+    description: Nom du dossier du service sous exemples/studio.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Comparer le contrat publié au contrat prévu
+      shell: bash
+      working-directory: exemples/studio
+      env:
+        PILE: ${{ inputs.pile }}
+      run: |
+        GOBIN="$RUNNER_TEMP/bin" go install github.com/oasdiff/oasdiff@v1.46.0
+        "$RUNNER_TEMP/bin/oasdiff" breaking --fail-on ERR contrat-prevu.yaml "$PILE/contrat.json"
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: '26.15.1'
+        package-manager-cache: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version-file: exemples/studio/essais/package.json
+    - name: Jouer toutes les attentes
+      shell: bash
+      working-directory: exemples/studio/essais
+      env:
+        PILE: ${{ inputs.pile }}
+      run: |
+        bun install --frozen-lockfile --ignore-scripts
+        bun run test --pile "$PILE"
