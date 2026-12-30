@@ -131,7 +131,7 @@ Pour publier l’opération, décris les refus particuliers avec `#[Response(sta
 - Copie `.env.example` en `.env`, règle `APP_ENV=production` et `APP_DEBUG=false`, puis génère `APP_KEY` avec `php artisan key:generate`.
 - Renseigne PostgreSQL dans `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` et `DB_PASSWORD`.
 - Applique les migrations avec `php artisan migrate --force`.
-- Crée le premier compte de ton service dans `users` avec `identifiant`, `client`, `profil` et `password` produit par `Hash::make()`.
+- Crée le premier compte de ton service dans `users` avec `identifiant`, `client`, `profil` et `password` produit par `Hash::make()`. Bcrypt lit 72 octets au plus : `Hash::make()` refuse au-delà. Annonce cette limite là où une personne choisit son mot de passe.
 - Expose `public/` avec PHP-FPM sur une socket locale ou sur `127.0.0.1:9000`.
 - Place un relais HTTPS devant le service, à l’adresse publique du nom de domaine, port 443.
 - En HTTP/1.x, nginx 1.28 renvoie 400 pour deux lignes `Authorization`. Le lecteur HTTP/1.x d’Apache 2.4 les fusionne. [nginx](https://github.com/nginx/nginx/blob/release-1.28.0/src/http/ngx_http_request.c#L133-L135) [Refus nginx](https://github.com/nginx/nginx/blob/release-1.28.0/src/http/ngx_http_request.c#L1821-L1843) [Apache](https://github.com/apache/httpd/blob/2.4.x/server/protocol.c#L1241-L1247)
