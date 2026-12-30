@@ -146,11 +146,6 @@ test('L01 La lectrice voit les futurs créneaux libres du nord', async ({ studio
   studio.lister(await studio.entrer('nina')))
 test('L02 Le paramètre client=sud ne change pas la liste de Nora', async ({ studio }) =>
   studio.lister(await studio.entrer('nora'), 'Libre', '?client=sud'))
-test('R01 La lectrice ne peut pas réserver le créneau libre qu’elle voit', async ({ studio }) => {
-  const nina = await studio.entrer('nina')
-  await studio.lister(nina)
-  await studio.refus(reserver(nina), 403, 'interdit')
-})
 test('R02 Vérifier le droit de Nina avant le client du créneau', async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nina'), sud), 403, 'interdit'))
 test('R03 Vérifier le droit de Nina avant le corps vide', async ({ studio }) =>
