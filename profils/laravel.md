@@ -40,7 +40,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 | Écritures liées | `DB::transaction` et contrainte unique dans la migration |
 | Connexion limitée | `RateLimiter` et middleware `throttle` |
 | OpenAPI | Scramble, `php artisan scramble:export --fail-on-unknown` |
-| Contrôles | Pint, Larastan avec [les règles de dépréciation PHPStan](https://github.com/phpstan/phpstan-deprecation-rules), PHPUnit, `composer audit` |
+| Contrôles | Pint, Larastan, PHPUnit, `composer audit`. Larastan signale les API dépréciées quand [l’extension PHPStan](https://github.com/phpstan/phpstan-deprecation-rules) est activée. |
 
 ## Ce qui trompe
 
@@ -53,7 +53,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 - `failOnUnknownFields()` laisse passer `_token`, `_method` et tout champ `*_confirmation`, et un Form Request mélange le corps et l'adresse. La base valide le JSON seul et vérifie les clés imbriquées avec les règles développées par Laravel.
 - Le format de date par défaut perd les fractions de seconde. Écris-le quand un début ou une échéance compte.
 - Une relation chargée part dans la réponse d'un modèle sérialisé.
-- La base garde les chaînes saisies. Les middlewares Laravel `TrimStrings` et `ConvertEmptyStringsToNull` les transformeraient avant le métier.
+- Le groupe API applique `ConvertEmptyStringsToNull`. La base désactive `TrimStrings` pour conserver les espaces saisis.
 - `php artisan test` appelle l'application **sans serveur** et vise SQLite en mémoire par défaut. Vise PostgreSQL.
 - PHP écrit ses propres avertissements dans la réponse, avec un statut 200, si `display_errors` est allumé : une demande trop grosse semble alors réussir. Éteins `display_errors` et `display_startup_errors`, comme dans `php.ini-production`.
 - `APP_DEBUG=true` montre le SQL et les chemins dans les erreurs JSON. Prouve les refus avec `APP_DEBUG=false`.
