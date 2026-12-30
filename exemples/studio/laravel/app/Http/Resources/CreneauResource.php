@@ -18,6 +18,11 @@ class CreneauResource extends JsonResource
 
         return [
             'creneau' => $this->creneau,
+            /**
+             * @var string
+             *
+             * @format date-time
+             */
             'debut' => $this->debut->toISOString(),
             'etat' => match (true) {
                 $this->reservation === null => 'libre',

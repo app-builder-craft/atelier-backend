@@ -1,0 +1,117 @@
+#!/bin/bash
+set -euo pipefail
+
+racine=$(cd -- "$(dirname -- "$0")" && pwd)
+etat="$racine/.banc"
+dll="$racine/Service/bin/Release/net11.0/Service.dll"
+
+usage() {
+    echo 'Usage : banc demarrer --session <secondes> | preparer [arguments] | profil <identifiant> <profil> | redemarrer | arreter' >&2
+    exit 1
+}
+
+panne() { echo "$*" >&2; exit 1; }
+
+base() { printf '%s\n' "$PGHOST" "$PGPORT" "$PGUSER" "$PGDATABASE"; }
+
+# preparer vide la base : n'accepter que celle que ce banc a démarrée.
+meme_base() {
+    [[ -f "$etat/session" && -f "$etat/base" ]] || panne "Démarrer d'abord le service avec banc demarrer."
+    [[ $(base) == "$(cat "$etat/base")" ]] || panne "La base n'est pas celle que ce banc a démarrée."
+}
+
+actif() {
+    local commande statut
+    kill -0 "$1" 2>/dev/null || return 1
+    if commande=$(ps -p "$1" -o command= 2>/dev/null) && statut=$(ps -p "$1" -o stat= 2>/dev/null); then
+        [[ $commande == *"$dll"* && $commande == *"--SessionSecondes"* && $statut != Z* ]]
+    fi
+}
+
+arreter() {
+    local pid
+    if [[ -f "$etat/pid" ]]; then
+        read -r pid < "$etat/pid"
+        if actif "$pid"; then
+            kill -TERM "$pid" 2>/dev/null || true
+            for ((i=0; i<50; i++)); do
+                actif "$pid" || break
+                sleep 0.1
+            done
+            if actif "$pid"; then
+                kill -KILL "$pid" 2>/dev/null || true
+                for ((i=0; i<10; i++)); do
+                    actif "$pid" || break
+                    sleep 0.1
+                done
+            fi
+        fi
+        actif "$pid" && panne "Le service ne s’arrête pas (PID $pid)."
+        rm -f -- "$etat/pid"
+    fi
+}
+
+lancer() {
+    local secondes=$1 port=$2 adresse pid reponse
+    adresse="http://127.0.0.1:$port"
+    trap 'arreter' EXIT
+    trap 'exit 1' INT TERM HUP
+    SERVICE_HOTE=127.0.0.1 SERVICE_PORT=$port nohup dotnet "$dll" --SessionSecondes "$secondes" > "$etat/service.log" 2>&1 < /dev/null &
+    pid=$!
+    printf '%s\n' "$pid" > "$etat/pid"
+    for ((i=0; i<50; i++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        if grep -Fq "Now listening on: $adresse" "$etat/service.log"; then
+            reponse=$(curl --noproxy '*' -s --max-time 1 -o /dev/null -w '%{http_code}' -X DELETE "$adresse/sessions" || true)
+            if [[ $reponse == 401 ]]; then
+                dotnet "$dll" banc decrire "$adresse"
+                printf '%s\n%s\n' "$secondes" "$port" > "$etat/session"
+                base > "$etat/base"
+                trap - EXIT INT TERM HUP
+                return 0
+            fi
+        fi
+        sleep 0.1
+    done
+    tail -n 25 "$etat/service.log" >&2
+    panne 'Le service ne répond pas.'
+}
+
+[[ $# -gt 0 ]] || usage
+commande=$1
+shift
+# Le service refuse ses commandes d'essai hors de ce script.
+export SERVICE_BANC=1
+: "${PGHOST:?PGHOST requis}" "${PGPORT:?PGPORT requis}" "${PGUSER:?PGUSER requis}" "${PGDATABASE:?PGDATABASE requis}"
+mkdir -p -- "$etat"
+cd -- "$racine"
+case "$commande" in
+    demarrer)
+        [[ $# == 2 && $1 == --session && $2 =~ ^[1-9][0-9]*$ ]] || usage
+        if [[ -f "$etat/pid" ]] && actif "$(cat "$etat/pid")"; then
+            panne 'Un service tourne déjà dans ce banc.'
+        fi
+        dotnet build Service -c Release --nologo >&2
+        lancer "$2" "${SERVICE_PORT:-8210}"
+        ;;
+    preparer)
+        meme_base
+        dotnet "$dll" banc preparer "$@"
+        ;;
+    profil)
+        [[ $# == 2 ]] || usage
+        meme_base
+        dotnet "$dll" banc profil "$@"
+        ;;
+    redemarrer)
+        [[ $# == 0 ]] || usage
+        meme_base
+        arreter
+        lancer "$(head -n 1 "$etat/session")" "$(tail -n 1 "$etat/session")"
+        ;;
+    arreter)
+        [[ $# == 0 ]] || usage
+        arreter
+        ;;
+    *) usage ;;
+esac

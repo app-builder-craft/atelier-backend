@@ -1,7 +1,5 @@
 <?php
 
-use App\Providers\AppServiceProvider;
+use App\Providers\StudioServiceProvider;
 
-return [
-    AppServiceProvider::class,
-];
+return [StudioServiceProvider::class];

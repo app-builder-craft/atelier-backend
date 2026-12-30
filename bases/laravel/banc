@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+racine="$PWD"
+etat="$racine/storage/framework/banc"
+routeur="$racine/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
+
+echec() { printf '%s\n' "$*" >&2; exit 1; }
+
+serveur_actif() {
+    local pid port
+    read -r pid port < "$1"
+    [[ $pid =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null
+}
+
+arreter() {
+    local fichier pid port
+    for fichier in "$etat"/pid-*; do
+        [[ -f $fichier ]] || continue
+        read -r pid port < "$fichier"
+        if serveur_actif "$fichier"; then
+            kill "$pid" 2>/dev/null || true
+            for ((i=0;i<30;i++)); do
+                serveur_actif "$fichier" || break
+                sleep 0.1
+            done
+            if serveur_actif "$fichier"; then
+                kill -KILL "$pid" 2>/dev/null || true
+                for ((i=0;i<10;i++)); do
+                    serveur_actif "$fichier" || break
+                    sleep 0.1
+                done
+                serveur_actif "$fichier" && echec "Le serveur du port $port ne s’arrête pas."
+            fi
+        fi
+        rm -f "$fichier"
+    done
+}
+
+configurer_base() {
+    export DB_HOST="${PGHOST:?PGHOST manquant}" DB_PORT="${PGPORT:?PGPORT manquant}"
+    export DB_USERNAME="${PGUSER:?PGUSER manquant}" DB_DATABASE="${PGDATABASE:?PGDATABASE manquant}"
+    export DB_CONNECTION=pgsql DB_URL='' DB_PASSWORD="${PGPASSWORD:-}"
+    export APP_ENV=banc APP_DEBUG=false CACHE_STORE=database SESSION_DRIVER=array
+    export BCRYPT_ROUNDS=4 # réglage des essais Laravel, la production garde 12
+    export APP_CONFIG_CACHE="$etat/config-inutilise.php" APP_ROUTES_CACHE="$etat/routes-inutilisees.php"
+    unset PHP_CLI_SERVER_WORKERS
+    [[ -f "$routeur" ]] || echec 'Installer les dépendances avec composer install.'
+}
+
+base() { printf '%s\n' "$DB_HOST" "$DB_PORT" "$DB_USERNAME" "$DB_DATABASE"; }
+
+# preparer vide la base : n'accepter que celle que ce banc a démarrée.
+meme_base() {
+    [[ -f "$etat/base" ]] || echec "Démarrer d'abord le service avec banc demarrer."
+    [[ "$(base)" == "$(cat "$etat/base")" ]] || echec "La base n'est pas celle que ce banc a démarrée."
+}
+
+demarrer() {
+    local secondes=$1 port_a=$2 port_b=$3 port code
+    [[ $secondes =~ ^[1-9][0-9]*$ ]] || echec 'La durée de session doit être un entier positif.'
+    [[ $port_a =~ ^[0-9]{4,5}$ && $port_b =~ ^[0-9]{4,5}$ && $port_a != "$port_b" ]] || echec 'Deux ports numériques distincts sont requis.'
+    mkdir -p "$etat"
+
+    for port in "$etat"/pid-*; do
+        [[ -f $port ]] && serveur_actif "$port" && echec 'Le service est déjà démarré.'
+    done
+
+    php artisan migrate --force --no-interaction --no-ansi >&2
+    export SESSION_SECONDS="$secondes"
+    trap arreter EXIT
+    trap 'exit 1' HUP INT TERM
+
+    for port in "$port_a" "$port_b"; do
+        (cd public && exec php -d expose_php=0 -d display_errors=0 -d display_startup_errors=0 -S "127.0.0.1:$port" "$routeur") </dev/null >"$etat/serveur-$port.log" 2>&1 &
+        printf '%s %s\n' "$!" "$port" > "$etat/pid-$port"
+    done
+
+    for port in "$port_a" "$port_b"; do
+        code=
+        for ((i=0;i<40;i++)); do
+            serveur_actif "$etat/pid-$port" || echec "Démarrage impossible sur le port $port. Voir $etat/serveur-$port.log."
+            code=$(curl -s -X DELETE --max-time 0.5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/sessions") || true
+            [[ $code == 401 ]] && break
+            sleep 0.1
+        done
+        [[ $code == 401 ]] || echec "Aucune réponse d’identification sur le port $port."
+    done
+
+    printf '%s %s %s\n' "$secondes" "$port_a" "$port_b" > "$etat/reglages"
+    base > "$etat/base"
+    php artisan banc:description --no-interaction --no-ansi "$port_a" "$port_b"
+    trap - EXIT HUP INT TERM
+}
+
+case "${1:-}" in
+    demarrer)
+        [[ $# == 3 && $2 == --session ]] || echec 'Usage : banc demarrer --session <secondes>'
+        configurer_base
+        demarrer "$3" "${BANC_PORT_A:-8110}" "${BANC_PORT_B:-8111}"
+        ;;
+    preparer)
+        configurer_base
+        meme_base
+        shift
+        php artisan banc:preparer --no-interaction --no-ansi -- "$@"
+        ;;
+    profil)
+        [[ $# == 3 ]] || echec 'Usage : banc profil <identifiant> <profil>'
+        configurer_base
+        meme_base
+        php artisan banc:profil --no-interaction --no-ansi -- "$2" "$3" >&2
+        ;;
+    redemarrer)
+        [[ $# == 1 && -f "$etat/reglages" ]] || echec 'Démarrer le banc avant de le redémarrer.'
+        configurer_base
+        meme_base
+        read -r secondes port_a port_b < "$etat/reglages"
+        arreter
+        demarrer "$secondes" "$port_a" "$port_b"
+        ;;
+    arreter)
+        [[ $# == 1 ]] || echec 'Usage : banc arreter'
+        arreter
+        ;;
+    *) echec 'Commandes : demarrer, preparer, profil, redemarrer, arreter.' ;;
+esac

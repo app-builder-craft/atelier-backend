@@ -17,7 +17,7 @@ class ReservationTest extends TestCase
         self::assertSame('pgsql', DB::connection()->getDriverName());
         self::assertSame('studio_tests', DB::scalar('SELECT current_database()'));
         $this->artisan('migrate:fresh', ['--force' => true])->assertSuccessful();
-        $this->artisan('studio:preparer')->assertSuccessful();
+        $this->artisan('banc:preparer')->assertSuccessful();
     }
 
     public function test_t02_le_debut_exact_ferme_le_creneau(): void

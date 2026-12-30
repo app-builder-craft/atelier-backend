@@ -2,21 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Probleme;
 use App\Http\Requests\ReserverRequest;
 use App\Models\Creneau;
 use App\Models\User;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 class ReservationController extends Controller
 {
     /** Réserve et trace une réussite, ou confirme la réservation d’origine du titulaire. */
+    #[Response(403, 'Droit actuel de réserver absent.', Probleme::MEDIA)]
+    #[Response(404, 'Créneau absent ou hors client.', Probleme::MEDIA)]
+    #[Response(409, 'Début atteint ou créneau futur réservé par autrui.', Probleme::MEDIA)]
+    #[Response(500, 'Erreur interne. Les écritures de réservation et de trace sont annulées.', Probleme::MEDIA)]
     public function store(ReserverRequest $request): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
         $reference = (string) $request->validated('creneau');
-        abort_if(str_contains($reference, "\0"), 404);
 
         DB::transaction(function () use ($user, $reference): void {
             $creneau = Creneau::query()
@@ -24,6 +29,8 @@ class ReservationController extends Controller
                 ->where('creneau', $reference)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            abort_unless($user->relireAcces('reserver')->client === $creneau->client, 404);
 
             $reservation = $creneau->reservation()->first();
             if ($reservation?->user_id === $user->id) {

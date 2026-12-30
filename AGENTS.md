@@ -1,6 +1,20 @@
 # Construire un service
 
-Un service construit ici est un projet ordinaire de sa pile. Aucun générateur, aucune couche commune. Ce guide dit seulement ce qu'une IA oublie ou croit à tort, et comment le prouver. Pour le reste, suis les aides officielles de la version installée, puis le profil de la pile : [Laravel](./profils/laravel.md).
+Un service construit ici est un projet ordinaire de sa pile. Aucun générateur, aucune couche cachée. Ce guide dit seulement ce qu'une IA oublie ou croit à tort, et comment le prouver. Pour le reste, suis les aides officielles de la version installée.
+
+## Partir de la base
+
+| Pile | Base à copier | Ce qui trompe |
+|---|---|---|
+| Laravel | [`bases/laravel`](./bases/laravel/README.md) | [profil](./profils/laravel.md) |
+| Go | [`bases/go`](./bases/go/README.md) | [profil](./profils/go.md) |
+| ASP.NET | [`bases/aspnet`](./bases/aspnet/README.md) | [profil](./profils/aspnet.md) |
+| Rust avec Axum | [`bases/axum`](./bases/axum/README.md) | [profil](./profils/axum.md) |
+
+Une base est un projet complet et sans métier : connexion, sessions, droits, menu, refus, corps fermé, contrat publié, banc d'essai et commande de contrôle. Copie-la, puis écris **seulement le métier**, aux endroits que son README indique. [`exemples/studio`](./exemples/studio/README.md) montre un métier complet posé sur chacune.
+
+- Écris dans le README du service la pile et la révision copiée : `git log -1 --format=%h -- bases/<pile>`. C'est ainsi qu'une correction de la base retrouvera les services concernés.
+- Tu dois changer un fichier commun pour écrire ton métier ? C'est un manque de la base : signale-le, et corrige-le aussi dans l'atelier.
 
 ## Avant le code
 
@@ -10,13 +24,13 @@ Un service construit ici est un projet ordinaire de sa pile. Aucun générateur,
 
 ## Règles du service
 
-- **Fermé par défaut.** Toute opération exige une session, sauf celles que les attentes disent publiques. Recoupe les routes réelles, l'export et les attentes : aucune route en trop.
+- **Fermé par défaut.** Toute opération exige une session, sauf celles que les attentes disent publiques. Mais sans droit déclaré, elle est ouverte à **toute** session : chaque action a donc, dans les attentes, une ligne où une personne connectée sans ce droit est refusée. Recoupe les routes réelles, l'export et les attentes : aucune route en trop.
 - **Trois questions distinctes, dans cet ordre.** Qui est-ce (401) ? A-t-il le droit de cette action (403) ? Cette cible est-elle à son client (404, comme si elle n'existait pas) ? Voir une liste ne donne pas le droit d'agir dessus.
 - **La personne et le client viennent de la session**, jamais de la demande : ni du corps, ni de l'adresse, ni d'un en-tête. Un relais ou une passerelle placés devant peuvent filtrer des en-têtes ; le service reste sûr sans eux. Filtre aussi les listes. Relis le droit à chaque appel : une session ouverte ne garde pas un droit retiré.
-- **Corps fermé.** Un champ inconnu est refusé (422).
+- **Corps fermé.** Un champ inconnu est refusé (422), à tous les niveaux.
 - **Réponse explicite.** Énumère les champs de sortie. Ne renvoie jamais un enregistrement entier.
 - **Refus au standard RFC 9457** (`application/problem+json`), avec un `type` stable que l'écran peut traduire. Aucun détail interne : requête SQL, chemin de fichier, trace.
-- **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure et l'état qui décident **après** avoir obtenu le verrou.
+- **La base garantit l'unicité**, pas un contrôle fait avant l'écriture. Écritures liées dans une seule transaction. Lis l'heure, l'état et le droit qui décident **après** avoir obtenu le verrou.
 - **Une reprise après réponse perdue** retrouve le premier résultat, sans seconde écriture.
 - **La connexion est limitée**, les sessions expirent et se révoquent.
 - Menu, chemins et actions permises viennent du service. Les cacher à l'écran ne protège rien.

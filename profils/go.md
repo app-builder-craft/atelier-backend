@@ -8,4 +8,4 @@ Faire passer l’authentification et les droits par un middleware avant la valid
 
 Vérifier avec `gofmt`, `go vet ./...`, `go test -race ./...` et `go tool govulncheck ./...`. Déclarer govulncheck comme outil du module pour fixer sa version.
 
-Ne tiens aucune connexion à la base pendant un calcul long comme celui d’un mot de passe : les autres demandes attendraient. PostgreSQL refuse l’octet nul dans un texte. Traite-le avant la requête, sinon le service répond 500.
+Ne tiens aucune connexion à la base pendant un calcul long comme celui d’un mot de passe : les autres demandes attendraient. La base refuse le caractère nul au décodage JSON, avant le métier. Sous Huma, active `ValidateStrictCasing` pour respecter exactement la casse publiée. Huma 2.41 refuse déjà les clés JSON répétées.
