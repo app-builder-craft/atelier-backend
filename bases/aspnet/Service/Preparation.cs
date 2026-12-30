@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 using Npgsql;
@@ -34,11 +35,16 @@ internal static class Preparation
         await transaction.CommitAsync(ct);
     }
 
-    public static Task<object> Exemple(NpgsqlDataSource source, string[] options, CancellationToken ct)
+    private sealed record Donnees(Compte[] Personnes);
+
+    public static async Task<object> Exemple(NpgsqlDataSource source, string[] options, CancellationToken ct)
     {
         if (options.Length != 0)
             throw new ArgumentException("La préparation de base ne prend aucun argument.");
-        return Reinitialiser(source, [new("demo", "exemple", "lecteur", "EXEMPLE-demo")], "",
+        await using var fichier = File.OpenRead("attentes/donnees.json");
+        var donnees = await JsonSerializer.DeserializeAsync<Donnees>(fichier, JsonSerializerOptions.Web, ct)
+            ?? throw new InvalidOperationException("Données d’essai absentes.");
+        return await Reinitialiser(source, donnees.Personnes, "",
             (_, _) => Task.FromResult<object>(new { instant = DateTime.UtcNow }), ct);
     }
 

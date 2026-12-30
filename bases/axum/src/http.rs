@@ -2,7 +2,7 @@ use axum::{
     Extension, Json, Router,
     extract::{FromRequestParts, Path as AxumPath, Request, State},
     http::{HeaderMap, StatusCode, header, request::Parts},
-    middleware::{Next, from_fn},
+    middleware::{Next, from_fn, from_fn_with_state},
     response::{NoContent, Response},
 };
 use serde::de::DeserializeOwned;
@@ -11,7 +11,10 @@ use utoipa::openapi::{
     OpenApi, SecurityRequirement, Server,
     security::{Http, HttpAuthScheme, SecurityScheme},
 };
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_axum::{
+    router::{OpenApiRouter, UtoipaMethodRouter},
+    routes,
+};
 
 use crate::{
     base::{self, Droit, Identite},
@@ -62,7 +65,7 @@ fn extraire_jeton(entetes: &HeaderMap) -> Option<&str> {
 pub struct Acces {
     pub identite: Identite,
     jeton: String,
-    droit: Option<Droit>,
+    droits: Vec<Droit>,
 }
 
 impl Acces {
@@ -71,13 +74,13 @@ impl Acces {
         Ok(Self {
             identite,
             jeton,
-            droit: None,
+            droits: Vec::new(),
         })
     }
 
     pub fn exiger(&mut self, droit: Droit) -> Result<(), Refus> {
         self.identite.exiger(droit)?;
-        self.droit = Some(droit);
+        self.droits.push(droit);
         Ok(())
     }
 
@@ -86,7 +89,7 @@ impl Acces {
         if actuelle.personne != self.identite.personne || actuelle.client != self.identite.client {
             return Err(Refus::Identification);
         }
-        if let Some(droit) = self.droit {
+        for &droit in &self.droits {
             actuelle.exiger(droit)?;
         }
         Ok(())
@@ -115,6 +118,59 @@ pub async fn autoriser(
         .ok_or(Refus::Identification)?
         .exiger(droit)?;
     Ok(suite.run(requete).await)
+}
+
+pub fn avec_droit(
+    (schemas, mut chemins, routes): UtoipaMethodRouter,
+    droit: Droit,
+) -> UtoipaMethodRouter {
+    let nom = metier::MENU
+        .iter()
+        .find(|page| page.actions.contains(&droit.action))
+        .map_or_else(
+            || droit.action.to_owned(),
+            |page| format!("{}#{}", page.chemin, droit.action),
+        );
+    for chemin in chemins.paths.values_mut() {
+        for operation in [
+            &mut chemin.get,
+            &mut chemin.put,
+            &mut chemin.post,
+            &mut chemin.delete,
+            &mut chemin.options,
+            &mut chemin.head,
+            &mut chemin.patch,
+            &mut chemin.trace,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let exigences = operation.security.get_or_insert_default();
+            if exigences.is_empty() {
+                exigences.push(SecurityRequirement::default());
+            }
+            for exigence in exigences {
+                // Utoipa expose l'écriture des portées, et la sérialisation pour les relire.
+                let contenu = serde_json::to_value(&*exigence).expect("exigence de sécurité");
+                let mut droits: Vec<String> = serde_json::from_value(
+                    contenu
+                        .get("Jeton")
+                        .cloned()
+                        .unwrap_or(serde_json::json!([])),
+                )
+                .expect("droits Jeton");
+                if !droits.contains(&nom) {
+                    droits.push(nom.clone());
+                }
+                *exigence = std::mem::take(exigence).add("Jeton", droits);
+            }
+        }
+    }
+    (
+        schemas,
+        chemins,
+        routes.route_layer(from_fn_with_state(droit, autoriser)),
+    )
 }
 
 /// Ouvre une session personnelle sans prolongation (une heure par défaut).

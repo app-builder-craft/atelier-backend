@@ -23,7 +23,7 @@ class AccesReservationTest extends TestCase
     {
         self::assertMatchesRegularExpression('/_tests$/D', DB::scalar('SELECT current_database()'));
         $this->artisan('banc:preparer')->assertSuccessful();
-        $personne = collect(json_decode(file_get_contents(base_path('../donnees.json')), true)['personnes'])
+        $personne = collect(json_decode(file_get_contents(base_path('attentes/donnees.json')), true)['personnes'])
             ->firstWhere('identifiant', 'nora');
         $jeton = $this->postJson('/sessions', [
             'identifiant' => 'nora', 'mot_de_passe' => $personne['mot_de_passe'],

@@ -1,0 +1,10 @@
+{
+  "dureeSessionSecondes": 3600,
+  "dureeSessionExpireeSecondes": 2,
+  "clients": ["essai"],
+  "droits": { "lecteur": { "chemins": [], "actions": [] } },
+  "personnes": [
+    { "identifiant": "lecteur", "mot_de_passe": "EXEMPLE-lecteur", "client": "essai", "profil": "lecteur" },
+    { "identifiant": "temoin", "mot_de_passe": "EXEMPLE-temoin", "client": "essai", "profil": "lecteur" }
+  ]
+}

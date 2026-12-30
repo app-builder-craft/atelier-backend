@@ -9,7 +9,7 @@ internal sealed record Droit(string Action, params string[] Profils)
     public bool Accorde(string? profil) => Profils.Contains(profil, StringComparer.Ordinal);
 
     public RouteHandlerBuilder Exiger(RouteHandlerBuilder route) =>
-        route.RequireAuthorization(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireRole(Profils).Build());
+        route.WithMetadata(this).RequireAuthorization(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireRole(Profils).Build());
 
     public async Task<Refus.Motif?> Relire(NpgsqlConnection connexion, NpgsqlTransaction transaction,
         Identite identite, CancellationToken ct)

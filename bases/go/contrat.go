@@ -105,7 +105,15 @@ func decrireReponses(_ *huma.OpenAPI, op *huma.Operation) {
 	if !publique(op) {
 		necessaires = append(necessaires, 401)
 	}
-	if droitOperation(op) != "" {
+	if droit := droitOperation(op); droit != "" {
+		nom := droit
+		for _, rubrique := range projet.menu {
+			if slices.Contains(rubrique.actions, droit) {
+				nom = rubrique.chemin + "#" + droit
+				break
+			}
+		}
+		op.Security = []map[string][]string{{"Jeton": {nom}}}
 		necessaires = append(necessaires, 403)
 	}
 	if op.RequestBody != nil {

@@ -9,6 +9,7 @@ use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
+use Dedoc\Scramble\Support\Generator\SecurityRequirement;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Dedoc\Scramble\Support\Generator\Types\ArrayType;
 use Dedoc\Scramble\Support\Generator\Types\IntegerType;
@@ -28,13 +29,30 @@ class ContratOpenApi
         app(Kernel::class); // Initialise les groupes et alias du noyau HTTP dans Artisan.
         $middlewares = app(Router::class)->gatherRouteMiddleware($route->route);
         $protegee = in_array(Authenticate::class.':sanctum', $middlewares, true);
+        $prefixe = Authorize::class.':';
+        $droits = [];
+        foreach ($middlewares as $middleware) {
+            if (! is_string($middleware) || ! str_starts_with($middleware, $prefixe)) {
+                continue;
+            }
+            [$action] = explode(',', substr($middleware, strlen($prefixe)), 2);
+            $nom = $action;
+            foreach (config('service.menu', []) as $entree) {
+                if (in_array($action, $entree['actions'], true)) {
+                    $nom = $entree['chemin'].'#'.$action;
+                    break;
+                }
+            }
+            $droits[] = $nom;
+        }
+
         if (! $protegee) {
             $operation->security = [];
+        } elseif ($droits !== []) {
+            $operation->security = [new SecurityRequirement(['Jeton' => array_values(array_unique($droits))])];
         }
         $operation->setAttribute('session', $protegee);
-        $operation->setAttribute('droit', collect($middlewares)->contains(
-            fn ($middleware): bool => is_string($middleware) && str_starts_with($middleware, Authorize::class.':'),
-        ));
+        $operation->setAttribute('droit', $droits !== []);
     }
 
     public static function documenter(OpenApi $api): void

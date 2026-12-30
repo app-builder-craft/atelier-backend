@@ -1,10 +1,10 @@
-# Partir de la base Laravel
+# Service Laravel
 
-Dans un dossier cible neuf, extrais `git archive REV:bases/laravel | tar -xf - -C "$cible"`. Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 16, puis lance `composer install`.
+Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 16, puis lance `composer install`.
 
 ## Écrire le métier
 
-Configure le nom, les serveurs, le préfixe des refus et le menu dans `config/service.php`. Chaque entrée de menu associe `titre`, `chemin`, `actions` et éventuellement le `droit` qui la filtre. Déclare les refus métier dans `service.refus` sous la forme `motif => [statut, titre]`. Les routes de `routes/metier.php` exigent une session. Sans droit déclaré, une opération est ouverte à **toute** session. Pour une route publique, retire explicitement `auth:sanctum` avec `withoutMiddleware`.
+Configure le nom, les serveurs, le préfixe des refus et le menu dans `config/service.php`. Chaque entrée de menu associe `titre`, `chemin`, `actions` et éventuellement le `droit` qui la filtre. Déclare les refus métier dans `service.refus` sous la forme `motif => [statut, titre]`. Les routes de `routes/metier.php` exigent une session. Sans droit déclaré, une opération est ouverte à **toute** session. L’écran lit le droit de `can(...)` sous la forme `chemin#action` si le menu porte l’action, ou `action` seule. Pour une route publique, retire explicitement `auth:sanctum` avec `withoutMiddleware`.
 
 ### Exemple complet : modifier une cible
 
@@ -69,7 +69,7 @@ class CompteController extends Controller
 }
 ```
 
-`app/Providers/MetierServiceProvider.php`, à inscrire dans `bootstrap/providers.php`
+`app/Providers/MetierServiceProvider.php`
 
 ```php
 <?php
@@ -89,6 +89,16 @@ class MetierServiceProvider extends ServiceProvider
 }
 ```
 
+`bootstrap/providers.php`
+
+```php
+<?php
+
+use App\Providers\MetierServiceProvider;
+
+return [MetierServiceProvider::class];
+```
+
 `routes/metier.php`
 
 ```php
@@ -100,7 +110,18 @@ use Illuminate\Support\Facades\Route;
 Route::patch('/comptes/{id}', [CompteController::class, 'update'])->whereNumber('id')->can('changer-profil');
 ```
 
-`config/service.php` reçoit `'refus' => ['profil-protege' => [409, 'Profil protégé']]`.
+`config/service.php`
+
+```php
+<?php
+
+return [
+    'refus' => ['profil-protege' => [409, 'Profil protégé']],
+    'menu' => [
+        ['titre' => 'Comptes', 'chemin' => '/comptes', 'actions' => ['changer-profil']],
+    ],
+];
+```
 
 Pour publier l’opération, décris les refus particuliers avec `#[Response(statut, 'description', Probleme::MEDIA)]` de Scramble. Place les données fictives dans `database/preparer.php`, dont la fonction reçoit les options de `banc preparer`, et les lectures utiles aux essais dans `service.preuves`.
 
@@ -121,4 +142,4 @@ Pour publier l’opération, décris les refus particuliers avec `#[Response(sta
 
 Renseigne `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` pour le banc. Lance `./banc demarrer --session 3600`, `./banc preparer` et `./banc arreter`. Les ports se règlent par `BANC_PORT_A` et `BANC_PORT_B`.
 
-Pour `composer verify`, exporte `DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_DATABASE=service_tests` et crée cette seconde base jetable. Après un changement voulu, migre-la et exporte avec `php artisan scramble:export --fail-on-unknown --path=contrat.json`.
+Pour `./verifier`, utilise une base jetable dont le nom finit par `_tests`. Après un changement voulu, migre-la et exporte avec `php artisan scramble:export --fail-on-unknown --path=contrat.json`.

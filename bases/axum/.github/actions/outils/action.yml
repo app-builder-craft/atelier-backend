@@ -1,0 +1,12 @@
+name: Outils Axum
+description: Installe Rust et cargo-audit.
+inputs:
+  service: { description: Chemin du service dans le dépôt, required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.service }}
+      run: |
+        rustup show
+        cargo install cargo-audit --version 0.23.0 --locked

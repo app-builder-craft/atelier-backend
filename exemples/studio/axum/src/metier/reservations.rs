@@ -147,7 +147,7 @@ pub(super) async fn preparer(
     };
     let donnees: Donnees = serde_json::from_slice(&std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../donnees.json"
+        "/attentes/donnees.json"
     ))?)?;
     let mut tx = donnees.comptes.preparer(base, tables).await?;
     let instant: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")

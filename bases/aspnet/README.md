@@ -1,12 +1,11 @@
-# Créer un service ASP.NET
+# Service ASP.NET
 
-Depuis l’atelier, copier la base avec `mkdir mon-service && git archive HEAD:bases/aspnet | tar -x -C mon-service`.
 Installer le SDK de `global.json`, PostgreSQL, `curl` et `jq`. Configurer une base d’essai jetable.
 
 ## Écrire le métier
 
 Remplacer `Service/Program.cs` par cet exemple. Le client et la personne viennent de la session.
-Une opération sans droit déclaré est ouverte à **toute** session. Réserver `AllowAnonymous()` aux opérations publiques.
+Une opération sans droit déclaré est ouverte à **toute** session. L’écran lit le droit posé par `Exiger` sous la forme `chemin#action` si le menu porte l’action, ou `action` seule. Réserver `AllowAnonymous()` aux opérations publiques.
 
 ```csharp
 using Atelier;
@@ -20,7 +19,8 @@ var archivee = new Refus.Motif(409, "archivee", "Fiche archivée");
 await Hote.Executer(args, new("Fiches", "https://fiches.example", "urn:fiches"), app =>
     modifier.Exiger(app.MapPost("/fiches/{id}", Modifier)).DecrireCorps<Modification>().DecrireRefus(
         Refus.Identification, Refus.Interdit, Refus.Illisible, Refus.Format, Refus.Volumineux,
-        Refus.Invalide, Refus.Introuvable, archivee, Refus.Interne));
+        Refus.Invalide, Refus.Introuvable, archivee, Refus.Interne),
+    [new("Fiches", "/fiches", [modifier])]);
 
 async Task<Results<Ok<Fiche>, ProblemHttpResult>> Modifier(string id, HttpContext http, NpgsqlDataSource source, CancellationToken ct)
 {
@@ -49,7 +49,7 @@ Ajouter `Service/Migrations/002_fiches.sql` avec
 `CREATE TABLE fiches (client text, id text, titre text NOT NULL, archivee boolean NOT NULL DEFAULT false, PRIMARY KEY (client, id));`
 
 Réutiliser le même `Droit` dans les actions des `PageMenu` et dans `Acces` pour filtrer une page.
-Passer le menu, la préparation d’essai et les lectures de preuve à `Hote.Executer`, comme dans le studio.
+Passer le menu, la préparation d’essai et les lectures de preuve à `Hote.Executer`.
 
 ## Contrôler
 

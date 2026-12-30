@@ -24,14 +24,7 @@ pub async fn preparer(base: &PgPool, variante: Option<&str>) -> Result<Value, Er
     if variante.is_some() {
         return Err("Variante de préparation inconnue.".into());
     }
-    let comptes: Comptes = serde_json::from_value(json!({
-        "clients": ["essai"],
-        "droits": { "lecteur": { "chemins": [], "actions": [] } },
-        "personnes": [{
-            "identifiant": "lecteur", "mot_de_passe": "EXEMPLE-lecteur",
-            "client": "essai", "profil": "lecteur"
-        }]
-    }))?;
+    let comptes: Comptes = serde_json::from_str(include_str!("../attentes/donnees.json"))?;
     comptes.preparer(base, &[]).await?.commit().await?;
     Ok(json!({}))
 }
