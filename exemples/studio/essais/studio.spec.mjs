@@ -327,6 +327,16 @@ test('S04 Après le rejeu du gagnant, le perdant voit un créneau occupé', asyn
   await studio.lister(perdant, 'Autre')
 })
 
+test('S05 Un droit retiré pendant l’attente du verrou est refusé', async ({ studio }) => {
+  const noe = await studio.entrer('noe'), nora = await studio.entrer('nora')
+  const demandes = [reserver(noe), reserver(nora)]
+  const avant = await studio.base(), debut = Date.now()
+  const [premiere, seconde] = await studio.concurrence(demandes, undefined, () => banc('profil', 'nora', 'lecteur'))
+  studio.confirmer(premiere, demandes[0])
+  studio.refusEmis(seconde, demandes[1], 403, 'interdit')
+  await studio.ajout(avant, 'noe', nord, debut)
+})
+
 async function premierePerdue(studio) {
   const a = await studio.entrer('nora'), b = await studio.entrer('nora')
   const demande = reserver(a)
