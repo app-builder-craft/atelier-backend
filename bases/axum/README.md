@@ -1,11 +1,12 @@
-# Créer un service Axum
+# Service Axum
 
-Depuis l’atelier, lance `./creer.sh axum ../mon-service`. Renseigne `NOM`, `DESCRIPTION`,
+Renseigne `NOM`, `DESCRIPTION`,
 `ADRESSE` (l’URL publiée) et `PREFIXE` dans `src/metier.rs`.
 Le premier routeur de `metier::routes` exige une session. Une opération sans
 droit déclaré est ouverte à **toute** session. Le second routeur reçoit les
 opérations publiques, annotées avec `security()`. L’écran lit le droit posé par
 `avec_droit` sous la forme `chemin#action` si le menu porte l’action, ou `action` seule.
+Déclare les opérations avec `.routes(routes!(...))` : `.route(...)` peut monter une route qui échappe à l’export.
 
 ## Modifier une cible
 

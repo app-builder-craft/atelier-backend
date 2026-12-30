@@ -1,6 +1,5 @@
-# Créer un service ASP.NET
+# Service ASP.NET
 
-Depuis l’atelier, lancer `./creer.sh aspnet ../mon-service`.
 Installer le SDK de `global.json`, PostgreSQL, `curl` et `jq`. Configurer une base d’essai jetable.
 
 ## Écrire le métier
@@ -50,7 +49,7 @@ Ajouter `Service/Migrations/002_fiches.sql` avec
 `CREATE TABLE fiches (client text, id text, titre text NOT NULL, archivee boolean NOT NULL DEFAULT false, PRIMARY KEY (client, id));`
 
 Réutiliser le même `Droit` dans les actions des `PageMenu` et dans `Acces` pour filtrer une page.
-Passer le menu, la préparation d’essai et les lectures de preuve à `Hote.Executer`, comme dans le studio.
+Passer le menu, la préparation d’essai et les lectures de preuve à `Hote.Executer`.
 
 ## Contrôler
 
