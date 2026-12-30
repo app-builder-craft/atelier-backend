@@ -25,22 +25,29 @@ jobs:
           set -euo pipefail
           gh api --paginate "repos/$DEPOT/pulls/$NUMERO/files?per_page=100" | jq -s 'add // []' > fichiers.json
           gh api "repos/$SOURCE/git/trees/$TETE?recursive=1" > arbre.json
+          # La liste des fichiers suit la PR, l'arbre suit un commit : exiger qu'ils parlent du même.
+          test "$(gh api "repos/$DEPOT/pulls/$NUMERO" --jq .head.sha)" = "$TETE"
           jq -rn --argjson nombre "$NOMBRE" --slurpfile fichiers fichiers.json --slurpfile arbre arbre.json '
             def juge: test("^(\\.github/|exemples/studio/(essais/|ATTENTES\\.md$|BANC\\.md$|contrat-prevu\\.yaml$|donnees\\.json$|base-jetable\\.sh$))");
             def service: test("^exemples/studio/[^/]+/") and (juge | not);
+            def liste: map(tojson) | join(", "); # un nom étrange reste sur une ligne
             $fichiers[0] as $f | $arbre[0] as $a
             | [$f[] | .filename, (.previous_filename // empty)] | unique as $chemins
-            | [$chemins[] | select(juge)] as $juges | [$chemins[] | select(service)] as $services
+            | [$chemins[] | select(juge)] as $juges
+            | [$chemins[] | select(service) | split("/")[2]] | unique as $touches
+            | [$touches[] | . as $pile | select([$a.tree[].path | startswith("exemples/studio/\($pile)/")] | any | not)] as $retires
+            | [$chemins[] | select(service) | select(split("/")[2] as $p | $retires | index($p) | not)] as $services
             | [$a.tree[] | select(.mode == "120000" or .mode == "160000") | .path] as $liens
             | [$f[] | select(.filename == "exemples/studio/ATTENTES.md") | (.patch // "") | split("\n")[]
                | select(test("^-\\| [A-Z][0-9]{2} \\|")) | .[3:6]] as $retirees
             | (if ($f | length) != $nombre or $a.truncated then "refus\tListe de fichiers incomplète : la PR est trop grande pour être contrôlée." else empty end),
-              (if ($liens | length) > 0 then "refus\tLien symbolique ou sous-module interdit : \($liens | join(", "))" else empty end),
+              (if ($liens | length) > 0 then "refus\tLien symbolique ou sous-module interdit : \($liens | liste)" else empty end),
               (if ($juges | length) > 0 and ($services | length) > 0
-               then "refus\tFaites deux PR, une pour le service et une pour ce qui le juge. Service : \($services | join(", ")). Jugement : \($juges | join(", "))" else empty end),
-              (if ($juges | length) > 0 then "avis\tCette PR change ce qui juge les services : \($juges | join(", "))" else empty end),
+               then "refus\tFaites deux PR, une pour le service et une pour ce qui le juge. Service : \($services | liste). Jugement : \($juges | liste)" else empty end),
+              (if ($juges | length) > 0 then "avis\tCette PR change ce qui juge les services : \($juges | liste)" else empty end),
+              (if ($retires | length) > 0 then "avis\tService entièrement retiré : \($retires | liste)" else empty end),
               (if ($retirees | length) > 0 then "avis\tAttentes retirées ou modifiées, à relire une par une : \($retirees | join(", "))" else empty end),
-              ([$services[] | select(test("/banc$"))] | if length > 0 then "avis\tLe banc dit aux essais comment lire la base, à relire avec soin : \(join(", "))" else empty end)
+              ([$services[] | select(test("/banc$"))] | if length > 0 then "avis\tLe banc dit aux essais comment lire la base, à relire avec soin : \(liste)" else empty end)
           ' > verdict.tsv
           while IFS=$'\t' read -r genre texte; do
             [ "$genre" = refus ] && echo "::error::$texte" || echo "::warning::$texte"
