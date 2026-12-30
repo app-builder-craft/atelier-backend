@@ -84,6 +84,8 @@ func motifsDeclares() []motif {
 }
 
 func decrireReponses(_ *huma.OpenAPI, op *huma.Operation) {
+	// Huma ajoute « default » sans refus déclaré. Un écran ne sait lire que des statuts exacts.
+	delete(op.Responses, "default")
 	invalides := map[int]string{
 		400: "Corps absent ou illisible", 408: "Délai de lecture du corps dépassé",
 		413: "Corps trop volumineux", 415: "Type de contenu non pris en charge",
