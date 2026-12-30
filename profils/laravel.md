@@ -40,7 +40,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 | Écritures liées | `DB::transaction` et contrainte unique dans la migration |
 | Connexion limitée | `RateLimiter` et middleware `throttle` |
 | OpenAPI | Scramble, `php artisan scramble:export --fail-on-unknown` |
-| Contrôles | Pint, Larastan, PHPUnit, `composer audit`. Larastan signale les API dépréciées quand [l’extension PHPStan](https://github.com/phpstan/phpstan-deprecation-rules) est activée. |
+| Contrôles | Pint, Larastan, PHPUnit, `composer audit`. Larastan refuse les formes dépassées grâce à [l’extension de PHPStan](https://github.com/phpstan/phpstan-deprecation-rules). |
 
 ## Ce qui trompe
 

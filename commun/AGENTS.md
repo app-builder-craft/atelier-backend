@@ -4,7 +4,7 @@ Avant d’utiliser une API, lis sa documentation officielle pour la version inst
 
 ## Confirmer le besoin
 
-Pars de [BESOIN.md](BESOIN.md). Dans un projet complet, lis celui à sa racine, un dossier au-dessus du service. Sans confirmation, mène ou demande un briefing complet avec le skill adapté (Mat Pocock, Pstack ou Addy Osmani). Consigne les décisions du propriétaire et attends sa confirmation avant de construire. Fais préciser les choix d’usage ouverts, dont qui choisit, connaît ou change un mot de passe.
+Pars de [BESOIN.md](BESOIN.md). Dans un projet complet, lis celui à la racine du projet. Sans confirmation, mène ou demande un briefing complet avec le skill adapté (Matt Pocock, pstack ou Addy Osmani). Consigne les décisions du propriétaire et attends sa confirmation avant de construire. Fais préciser les choix d’usage ouverts, dont qui choisit, connaît ou change un mot de passe.
 
 Enregistre la base livrée dans Git. Tire les attentes du seul besoin confirmé. Dans `attentes/ATTENTES.md`, chaque exemple précise identifiant stable, acteur, client, état initial, appel exact, réponse et effet en base. Équilibre cas permis et interdits. Fais geler attentes et contrat avant le métier. Les auteurs écrivent service et essais indépendamment.
 

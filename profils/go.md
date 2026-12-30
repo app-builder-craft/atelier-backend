@@ -12,7 +12,7 @@ Quand l’OpenAPI et la validation des corps sont demandés, Huma et son adaptat
 
 Faire passer l’authentification et les droits par un middleware avant la validation. Déclarer la sécurité, les autres statuts et les en-têtes dans l’OpenAPI. Remplacer la fabrique d’erreurs par un problème public stable. Les détails Huma peuvent contenir une valeur rejetée, voire le corps illisible. Désactiver les routes documentaires et le transformateur de liens si le contrat exige des corps exacts et des chemins stricts. Vérifier aussi `HEAD`, que `ServeMux` associe à GET. Un slice nil produit `null`, ou disparaît avec `omitempty`. Initialiser les tableaux vides destinés au client et déclarer leur non-nullabilité.
 
-Lance `./verifier` pour le formatage, `go vet`, les essais avec détection de concurrence et `govulncheck`. Si le module déclare Staticcheck, le lanceur vérifie aussi les dépréciations avec `go tool staticcheck -checks=SA1019 ./...`.
+`./verifier` joue le formatage, `go vet`, le refus des formes dépassées (`go tool staticcheck -checks=SA1019 ./...`), les essais avec détection de concurrence et `govulncheck`.
 
 Ne tiens aucune connexion à la base pendant un calcul long comme celui d’un mot de passe : les autres demandes attendraient. La base refuse le caractère nul au décodage JSON, avant le métier. Sous Huma, active `ValidateStrictCasing` pour respecter exactement la casse publiée. Huma 2.41 refuse déjà les clés JSON répétées.
 
