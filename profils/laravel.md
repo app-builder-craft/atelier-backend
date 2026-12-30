@@ -4,7 +4,7 @@
 
 Lis `php --version`, `composer show` et `composer.lock`. Prends la branche de documentation correspondant à la majeure installée, puis vérifie l’API au tag exact ou dans `vendor/`. Lis aussi `php artisan help <commande>`. [Requêtes Laravel 13 en Markdown](https://raw.githubusercontent.com/laravel/docs/refs/heads/13.x/requests.md), [source Laravel v13.49.0](https://raw.githubusercontent.com/laravel/framework/v13.49.0/src/Illuminate/Http/Request.php), [Sanctum v4.5.0](https://raw.githubusercontent.com/laravel/sanctum/v4.5.0/src/Guard.php), [Scramble v0.13.55](https://raw.githubusercontent.com/dedoc/scramble/v0.13.55/README.md).
 
-Garde `CorpsBorne` (8 Mio) sur le JSON. Pour la seule route du fichier, utilise `withoutMiddleware(CorpsBorne::class)` et valide la taille du fichier sur cette route. Règle `upload_max_filesize` et `post_max_size` côté PHP pour admettre cette taille et l’enveloppe multipart. [Laravel](https://raw.githubusercontent.com/laravel/docs/refs/heads/13.x/middleware.md#excluding-middleware) · [PHP](https://www.php.net/manual/en/ini.core.php#ini.post-max-size)
+Garde `CorpsBorne` (8 Mio) sur le JSON. Pour la seule route du fichier, utilise `withoutMiddleware(CorpsBorne::class)` et valide la taille du fichier sur cette route. Le point d’entrée transmet `$_FILES` à `Request`. Règle `upload_max_filesize` et `post_max_size` côté PHP pour admettre cette taille et l’enveloppe multipart. [Laravel](https://raw.githubusercontent.com/laravel/docs/refs/heads/13.x/middleware.md#excluding-middleware) · [PHP](https://www.php.net/manual/en/ini.core.php#ini.post-max-size)
 
 Pour un service, pars du README de la base. Ce qui suit dit comment elle a été créée, et ce qui trompe.
 
