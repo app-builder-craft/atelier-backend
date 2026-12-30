@@ -4,21 +4,13 @@ on:
     branches: [main]
 permissions:
   contents: read
-env:
-  # Base jetable des contrôles internes ; la suite commune démarre la sienne.
-  PGPORT: '55440'
-  PGUSER: studio
-  PGDATABASE: studio_tests
 jobs:
   portee:
     name: Services concernés
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      laravel: ${{ steps.calcul.outputs.laravel }}
-      go: ${{ steps.calcul.outputs.go }}
-      aspnet: ${{ steps.calcul.outputs.aspnet }}
-      axum: ${{ steps.calcul.outputs.axum }}
+      piles: ${{ steps.calcul.outputs.piles }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,121 +39,49 @@ jobs:
           commun=non
           documents=(':(exclude)*.md' ':(exclude).gitignore')
           services=("${piles[@]/#/:(exclude)exemples/studio/}" "${piles[@]/#/:(exclude)bases/}")
-          if touche . "${documents[@]}" "${services[@]}" || touche exemples/studio/ATTENTES.md exemples/studio/BANC.md; then commun=oui; fi
-          for pile in "${piles[@]}"; do
-            joue=non
-            if [ -d "exemples/studio/$pile" ] && { [ $commun = oui ] || touche "exemples/studio/$pile" "bases/$pile"; }; then joue=oui; fi
-            echo "$pile=$joue" >> "$GITHUB_OUTPUT"
-          done
+          if touche . "${documents[@]}" "${services[@]}" || touche commun/attentes/ATTENTES.md exemples/studio/ATTENTES.md exemples/studio/BANC.md; then commun=oui; fi
+          {
+            for pile in "${piles[@]}"; do
+              if [ -d "exemples/studio/$pile" ] && { [ "$commun" = oui ] || touche "exemples/studio/$pile" "bases/$pile"; }; then
+                echo "$pile"
+              fi
+            done
+          } | jq -Rsc 'split("\n") | map(select(length > 0)) | "piles=\(tojson)"' -r >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
-  laravel:
-    name: Laravel
+  services:
     needs: portee
-    if: needs.portee.outputs.laravel == 'oui'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
-        with:
-          php-version: '8.5'
-          extensions: pdo_pgsql, mbstring, dom, curl
-          tools: composer:2
-          coverage: none
-      - run: exemples/studio/assembler.sh laravel "$RUNNER_TEMP/studio"
-      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      - run: composer install -n --prefer-dist --no-progress
-        working-directory: ${{ runner.temp }}/studio/laravel
-      - name: Contrôler le service
-        working-directory: ${{ runner.temp }}/studio/laravel
-        run: |
-          export PGHOST="$RUNNER_TEMP/base" DB_CONNECTION=pgsql
-          export DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_DATABASE="$PGDATABASE"
-          ../base-jetable.sh composer verify
-      - uses: ./.github/actions/attentes
-        with:
-          pile: laravel
-
-  go:
-    name: Go
-    needs: portee
-    if: needs.portee.outputs.go == 'oui'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: exemples/studio/assembler.sh go "$RUNNER_TEMP/studio"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
-        with:
-          go-version-file: ${{ runner.temp }}/studio/go/go.mod
-          cache: false
-      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      - name: Contrôler le service
-        working-directory: ${{ runner.temp }}/studio/go
-        run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh make verifier
-      - uses: ./.github/actions/attentes
-        with:
-          pile: go
-
-  aspnet:
-    name: ASP.NET
-    needs: portee
-    if: needs.portee.outputs.aspnet == 'oui'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-      DOTNET_NOLOGO: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: exemples/studio/assembler.sh aspnet "$RUNNER_TEMP/studio"
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          global-json-file: ${{ runner.temp }}/studio/aspnet/global.json
-      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      - name: Contrôler le service
-        working-directory: ${{ runner.temp }}/studio/aspnet
-        run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh ./verifier
-      - uses: ./.github/actions/attentes
-        with:
-          pile: aspnet
-
-  axum:
-    name: Rust avec Axum
-    needs: portee
-    if: needs.portee.outputs.axum == 'oui'
+    if: needs.portee.outputs.piles != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        pile: ${{ fromJSON(needs.portee.outputs.piles) }}
+        forme: [base, studio]
+    name: ${{ matrix.pile }} · ${{ matrix.forme }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      CARGO_TERM_COLOR: never
-      RUSTUP_TOOLCHAIN: 1.101.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: exemples/studio/assembler.sh axum "$RUNNER_TEMP/studio"
-      - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      - name: Installer Rust et cargo-audit
+      - env:
+          PILE: ${{ matrix.pile }}
+          FORME: ${{ matrix.forme }}
         run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
-          cargo install cargo-audit --version 0.23.0 --locked
-      - name: Contrôler le service
-        working-directory: ${{ runner.temp }}/studio/axum
-        run: PGHOST="$RUNNER_TEMP/base" ../base-jetable.sh ./verifier
-      - uses: ./.github/actions/attentes
+          if [ "$FORME" = studio ]; then
+            exemples/studio/assembler.sh "$PILE" livraison
+          else
+            ./creer.sh "$PILE" livraison
+          fi
+      - uses: ./livraison/.github/actions/outils
         with:
-          pile: axum
+          service: livraison
+      - uses: ./livraison/.github/actions/verifier
+        with:
+          service: livraison
 
-  # Contrôle obligatoire. Un service non rejoué n'est admis que s'il n'était pas concerné.
   verify:
-    needs: [portee, laravel, go, aspnet, axum]
+    needs: [portee, services]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -171,7 +91,8 @@ jobs:
           RESULTATS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$RESULTATS"
-          jq -e '.portee as $p | $p.result == "success"
-            and ($p.outputs | keys) == (del(.portee) | keys) and (del(.portee) | to_entries | all(
-            .value.result == "success" or (.value.result == "skipped" and $p.outputs[.key] == "non")
-          ))' <<< "$RESULTATS"
+          jq -e '
+            .portee.result == "success" and
+            (.portee.outputs.piles | fromjson | type == "array") and
+            (if .portee.outputs.piles == "[]" then .services.result == "skipped" else .services.result == "success" end)
+          ' <<< "$RESULTATS"

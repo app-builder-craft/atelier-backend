@@ -1,24 +1,15 @@
 import {
   test, banc, service, etat, donnees, entree, faux, fictif, requete, confirmation,
-  attendre, jusqua, echeance, perdre, egal, exige, panne,
-} from './preuves.mjs'
+  attendre, jusqua, echeance, perdre, egal, exige, panne, enorme, cinqEchecs, limiter, reglerSession,
+} from './preuves-studio.mjs'
 
 const { entrer, lister, reserver, corpsReservation, sortir } = requete
 const nord = 'nord-proche', sud = 'sud-proche'
-const enorme = 'a'.repeat(32 * 1024 * 1024)
 
-
-async function cinqEchecs(studio, nom = 'nora') {
-  for (let i = 0; i < 5; i++) await studio.refus(entrer(faux(nom)), 401, 'identification')
-}
 
 async function limiterNora(studio) {
   const a = await studio.entrer('nora')
-  const debut = Date.now()
-  await cinqEchecs(studio)
-  const limite = await studio.refus(entrer(entree('nora')), 429, 'trop-de-tentatives')
-  panne(Date.now() - debut < 60000, 'les six tentatives doivent tenir en une minute')
-  return { a, fin: echeance(limite) }
+  return { a, fin: await limiter(studio, 'nora') }
 }
 
 async function deconnexion(studio) {
@@ -69,9 +60,7 @@ test('C10 Refuser le JSON de connexion tronqué', ({ studio }) =>
   studio.refus(entrer('{"identifiant":'), [400, 422], 'invalide'))
 test('C11 Les cinq mauvais mots de passe de Nora reçoivent chacun 401', async ({ studio }) => {
   await studio.entrer('nora')
-  const debut = Date.now()
-  await cinqEchecs(studio)
-  panne(Date.now() - debut < 60000, 'cinq échecs dans la même minute')
+  await cinqEchecs(studio, 'nora')
 })
 test('C12 La sixième tentative de Nora est limitée, même avec le bon mot de passe', ({ studio }) =>
   limiterNora(studio))
@@ -97,9 +86,11 @@ test('C17 Un caractère nul dans l’identifiant donne un refus ordinaire', ({ s
   studio.refus(entrer({ ...entree('nora'), identifiant: 'nora\0' }), [401, 422], { 401: 'identification', 422: 'invalide' }))
 test('C18 Refuser une demande de connexion démesurée', ({ studio }) =>
   studio.refus(entrer({ ...entree('nora'), mot_de_passe: enorme }), 413, 'invalide'))
+test('C19 Refuser un espace ajouté à la fin du bon mot de passe', ({ studio }) =>
+  studio.refus(entrer({ ...entree('nora'), mot_de_passe: entree('nora').mot_de_passe + ' ' }), 401, 'identification'))
 test('D01 Révoquer uniquement le jeton a, garder b et la session de Noe', async ({ studio }) => {
   const { a, b, noe } = await deconnexion(studio)
-  await studio.refus(lister(a), 401, 'identification')
+  await studio.refuserSession(a)
   await studio.lister(b)
   await studio.lister(noe)
 })
@@ -130,7 +121,7 @@ test('A05 Refuser une réservation avec un Bearer inventé', ({ studio }) =>
   studio.refus(reserver(fictif), 401, 'identification'))
 test('A07 Refuser la déconnexion sans Bearer même avec une session ouverte', async ({ studio }) => {
   const a = await studio.entrer('nora')
-  await studio.refus(sortir(), 401, 'identification')
+  await studio.sansSession()
   await studio.lister(a)
 })
 test('A08 Refuser la déconnexion avec un Bearer inventé', async ({ studio }) => {
@@ -396,12 +387,7 @@ test('P09 Après redémarrage, refuser encore la réservation de Noe', async ({ 
 })
 
 test.describe('Sessions de courte durée', () => {
-  test.beforeAll(async () => {
-    if (etat().duree !== donnees.dureeSessionExpireeSecondes) {
-      await banc('arreter')
-      await service('demarrer', donnees.dureeSessionExpireeSecondes)
-    }
-  })
+  test.beforeAll(() => reglerSession(donnees.dureeSessionExpireeSecondes))
   async function expire(studio) {
     const jeton = await studio.entrer('nora')
     const duree = donnees.dureeSessionExpireeSecondes * 1000
@@ -411,8 +397,8 @@ test.describe('Sessions de courte durée', () => {
     await jusqua(fin, duree + 1000)
     return jeton
   }
-  test('A03 Refuser la liste avec une session expirée', async ({ studio }) =>
-    studio.refus(lister(await expire(studio)), 401, 'identification'))
+  test('A03 Refuser toutes les opérations fermées à une session expirée', async ({ studio }) =>
+    studio.refuserSession(await expire(studio)))
   test('A06 Refuser la réservation avec une session expirée', async ({ studio }) =>
     studio.refus(reserver(await expire(studio)), 401, 'identification'))
   test('A09 Refuser la déconnexion avec une session expirée', async ({ studio }) =>

@@ -2,15 +2,15 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { resolve } from 'node:path'
-import { parseArgs } from 'node:util'
 import { banc, commande, donnees, service } from './banc.mjs'
+import { aVenir, ids } from './attentes.mjs'
+import { droitsExiges } from './preuves.mjs'
 
 const debut = performance.now()
 const dossier = fileURLToPath(new URL('.', import.meta.url))
-const travail = await mkdtemp('/tmp/studio-http-')
+const travail = await mkdtemp('/tmp/service-http-')
 const rapport = travail + '/bilan.json'
-let postgres, pile, processus, interruption
+let postgres, demarre, processus, interruption
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     interruption = signal
@@ -37,11 +37,12 @@ async function bilan(attendus) {
   resultat.suites.forEach(lire)
   const declares = new Map()
   for (const spec of essais) {
-    const id = spec.title.match(/^([A-Z]\d{2})\s/)?.[1]
+    const id = spec.title.match(/^([A-Z]{1,3}[0-9]{2,})\s/)?.[1]
     if (!attendus.includes(id)) erreur(`BILAN INVALIDE · essai inattendu · ${spec.title}`)
     declares.set(id, [...(declares.get(id) ?? []), ...spec.tests])
   }
   let joues = 0, reussis = 0
+  const refus = new Set(), succes = new Set()
   for (const id of attendus) {
     const cas = declares.get(id) ?? []
     const essai = cas[0]
@@ -61,31 +62,47 @@ async function bilan(attendus) {
       erreur(`${id} · ${messages.join('\n')}`)
       continue
     }
+    const appels = (passage.annotations ?? []).filter(a => a.type === 'appel HTTP')
+    if (!appels.length) {
+      erreur(`BILAN INVALIDE · ${id} · aucun appel HTTP`)
+      continue
+    }
+    const reussi = passage.status === 'passed' && essai.status === 'expected'
+    if (reussi) {
+      for (const { description } of appels) {
+        const [nom, statut, connectee] = JSON.parse(description)
+        if (statut === 403 && connectee) refus.add(nom)
+        if (statut >= 200 && statut < 300) succes.add(nom)
+      }
+    }
+    if (aVenir.includes(id)) {
+      console.log(`${id} · à venir · ${reussi ? 'déjà tenue : retirez la marque dans une PR de règles' : 'pas encore tenue'}`)
+      continue
+    }
     joues++
     for (const a of passage.annotations ?? []) {
-      if (a.type === 'verrous' && ['S01', 'S02', 'S05'].includes(id) || a.type === 'trace' && id === 'P04') {
+      if (a.type === 'preuve') {
         console.log(`${id} · ${a.description}`)
       }
     }
-    if (passage.status === 'passed' && essai.status === 'expected') reussis++
+    if (reussi) reussis++
     else erreur(`${id} · ${messages.some(m => m.includes('REFUS MANQUÉ')) ? 'REFUS MANQUÉ' : 'ATTENTE MANQUÉE'}\n${messages.join('\n')}`)
   }
   for (const e of resultat.errors) erreur(`PANNE DU BANC · ${e.message}`)
-  console.log(`${joues}/${attendus.length} joués, ${reussis} réussis · T02 est interne à la pile (hors bilan HTTP).`)
+  const exiges = attendus.length - aVenir.length
+  console.log(`${joues}/${exiges} joués, ${reussis} réussis sur ${exiges}${aVenir.length ? ` · ${aVenir.length} à venir` : ''}`)
+  for (const nom of droitsExiges) {
+    if (!refus.has(nom)) erreur(`DROIT NON ÉPROUVÉ · ${nom} · aucun 403 avec une session valide`)
+    if (!succes.has(nom)) erreur(`DROIT NON ÉPROUVÉ · ${nom} · aucun succès HTTP`)
+  }
+  if (aVenir.length && process.env.GITHUB_ACTIONS === 'true') console.log(`::warning::${aVenir.length} règle(s) à venir`)
 }
 
 try {
-  const { values } = parseArgs({ options: { pile: { type: 'string' } } })
-  if (!/^[a-z][a-z0-9-]*$/.test(values.pile ?? '')) throw new Error('Indiquer --pile <nom>.')
-  const source = await readFile(new URL('../ATTENTES.md', import.meta.url), 'utf8')
-  const lignes = [...source.matchAll(/^\|\s*([A-Z]\d{2})\s*\|([^\n]+)/gm)]
-  const ids = lignes.map(ligne => ligne[1])
-  if (ids.length < 2 || ids.length !== new Set(ids).size ||
-      !lignes.some(([, id, suite]) => id === 'T02' && suite.includes('essai interne'))) {
-    throw new Error('ATTENTES.md · liste vide, doublon ou T02 interne absent')
-  }
-  process.env.STUDIO_BANC = resolve(process.env.STUDIO_BANC ?? resolve(dossier, '..', values.pile, 'banc'))
-  process.env.STUDIO_ETAT = travail + '/service.json'
+  if (process.argv.length !== 2) throw new Error('Usage : bun run test')
+  if (!ids.length || ids.length !== new Set(ids).size) throw new Error('ATTENTES.md · liste vide ou doublon')
+  process.env.SERVICE_BANC = fileURLToPath(new URL('../banc', import.meta.url))
+  process.env.SERVICE_ETAT = travail + '/service.json'
   if (!process.env.PGHOST) {
     if (!/PostgreSQL\) 16\./.test(await commande('initdb', ['--version']))) {
       throw new Error('Placer les binaires PostgreSQL 16 dans le PATH')
@@ -98,7 +115,7 @@ try {
       '-o', `-k ${travail} -p ${process.env.PGPORT} -c listen_addresses=`, 'start'])
   }
   if (interruption) throw new Error(interruption)
-  pile = true
+  demarre = true
   await service('demarrer', donnees.dureeSessionSecondes)
   if (interruption) throw new Error(interruption)
   processus = spawn(process.execPath, ['node_modules/@playwright/test/cli.js', 'test'], {
@@ -106,13 +123,13 @@ try {
     env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: rapport },
   })
   const [code] = await once(processus, 'exit')
-  await bilan(ids.filter(id => id !== 'T02'))
-  if (code !== 0) process.exitCode = 1
+  await bilan(ids)
+  if (code !== 0 && !aVenir.length) process.exitCode = 1
 } catch (e) {
   erreur(e.message.startsWith('PANNE DU BANC') ? e.message : `PANNE DU BANC · ${e.message}`)
 } finally {
   let arrete = true
-  if (pile) await banc('arreter').catch(e => erreur(e.message))
+  if (demarre) await banc('arreter').catch(e => erreur(e.message))
   if (postgres) await commande('pg_ctl', ['-D', postgres, '-t', '15', '-m', 'fast', '-w', 'stop']).catch(e => {
     arrete = false
     erreur(e.message)

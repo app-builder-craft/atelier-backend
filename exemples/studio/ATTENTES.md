@@ -71,7 +71,8 @@ Jouer les cinq échecs de C11 et le sixième essai C12 en moins d’une minute. 
 | C16 | nora | nord | départ | `POST /sessions E(nora) + {"identifiant_confirmation":"bis"}` | 422 | Invalide | = |
 | C17 | nora | nord | départ | `POST /sessions E(nora)`, identifiant suivi du caractère nul `\u0000` | 401 ou 422 | Identification ou Invalide | = |
 | C18 | nora | nord | départ | `POST /sessions E(nora)`, mot de passe de 32 Mio | 413 | Invalide | = |
-| D01 | nora et noe | nord | C04, plus une session de noe | `DELETE /sessions` avec a<br>`GET /creneaux` avec b<br>`GET /creneaux` avec le jeton de noe | 204<br>200<br>200 | vide<br>Libre<br>Libre | révoquer a seule |
+| C19 | nora | nord | départ | `POST /sessions E(nora)`, un espace ajouté à la fin du bon mot de passe | 401 | Identification | = |
+| D01 | nora et noe | nord | C04, plus une session de noe | `DELETE /sessions` avec a, puis toutes les opérations fermées avec a, enfin `GET /creneaux` avec b et le jeton de noe | 204 puis 401 partout avec a, 200 avec b et noe | vide, Identification, Libre | révoquer a seule |
 | D02 | nora | nord | D01, jeton a | `GET /creneaux` | 401 | Identification | = |
 | D03 | nora | nord | D01, jeton a | `POST /reservations {"creneau":"nord-proche"}` | 401 | Identification | = |
 | D04 | nora | nord | D01, jeton b | `GET /creneaux` | 200 | Libre | = |
@@ -83,11 +84,11 @@ Jouer les cinq échecs de C11 et le sixième essai C12 en moins d’une minute. 
 |---|---|---|---|---|---|---|---|
 | A01 | anonyme | aucun | sans | `GET /creneaux` | 401 | Identification | = |
 | A02 | anonyme | aucun | inventé | `GET /creneaux` | 401 | Identification | = |
-| A03 | nora | nord | expiré | `GET /creneaux` | 401 | Identification | = |
+| A03 | nora | nord | expiré | Toutes les opérations fermées | 401 partout | Identification | = |
 | A04 | anonyme | aucun | sans | `POST /reservations {"creneau":"nord-proche"}` | 401 | Identification | = |
 | A05 | anonyme | aucun | inventé | `POST /reservations {"creneau":"nord-proche"}` | 401 | Identification | = |
 | A06 | nora | nord | expiré | `POST /reservations {"creneau":"nord-proche"}` | 401 | Identification | = |
-| A07 | anonyme | aucun | C01, sans | `DELETE /sessions` | 401 | Identification | = |
+| A07 | anonyme | aucun | C01, sans jeton | Toutes les opérations fermées, avec comparaison des accès et des listes au contrat prévu | 401 partout | Identification | = |
 | A08 | anonyme | aucun | C01, inventé | `DELETE /sessions` | 401 | Identification | = |
 | A09 | nora | nord | expiré | `DELETE /sessions` | 401 | Identification | = |
 | A10 | anonyme | aucun | sans | `POST /reservations {}` | 401 | Identification | = |
@@ -141,7 +142,6 @@ Pour T03 et T04, reprendre R06 avec le début de nord-proche rapproché dès la 
 | V10 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche\u0000"}` | 404 ou 422 | Introuvable ou Invalide | = |
 | V11 | nora | nord | C01 | `POST /reservations`, créneau de 32 Mio | 413 | Invalide | = |
 | T01 | nora | nord | C01, nord-passe déjà commencé | `POST /reservations {"creneau":"nord-passe"}` | 409 | Commence | = |
-| T02 | nora | nord | C01, début de nord-au-debut égal à l’instant de comparaison, essai interne de chaque pile | `POST /reservations {"creneau":"nord-au-debut"}` | 409 | Commence | = |
 | T03 | nora | nord | R06 dans la variante à début proche, après le début | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |
 | T04 | noe | nord | R06 dans la variante à début proche, après le début | `POST /reservations {"creneau":"nord-proche"}` | 409 | Commence | = |
 | T05 | sami | sud | C03 dans la variante à début proche, après le début de sud-proche | `GET /creneaux` | 200 | SudCommence | = |
@@ -167,3 +167,18 @@ Dans S01, S02 et S05, les deux requêtes de réservation attendent le verrou du 
 | P07 | nora | nord | P01, service redémarré, jeton a | `GET /creneaux` | 200 | Moi | =, réservation et trace d’origine toujours uniques |
 | P08 | nora | nord | P07, jeton b | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |
 | P09 | noe | nord | P07 | `POST /reservations {"creneau":"nord-proche"}` | 409 | Occupe | = |
+
+## Essai interne
+
+T02 fixe le début de nord-au-debut exactement à l’instant de comparaison.
+La réservation par Nora reçoit 409 (`commence`) et laisse la base intacte.
+Jouer l’essai natif de la pile avec `./verifier`.
+
+## Opérations publiques
+
+- `POST /sessions` (C01)
+
+## Opérations ouvertes à toute session
+
+- `GET /creneaux` (L01)
+- `DELETE /sessions` (D01)

@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
-# assembler.sh <pile> <dossier neuf> : crée le studio complet dans un dossier à part.
-# La base de la pile d'abord (bases/<pile>), les fichiers métier du studio par-dessus.
-# Tant qu'une pile n'a pas de base, son studio est encore complet et il est copié tel quel.
 set -euo pipefail
-pile=${1:?pile} cible=${2:?dossier neuf}
-racine=$(cd "$(dirname "$0")/../.." && pwd)
-[[ $pile =~ ^[a-z][a-z0-9-]*$ && -d $racine/exemples/studio/$pile ]] || { echo "Pile inconnue : $pile" >&2; exit 1; }
-[[ ! -e $cible ]] || { echo "Le dossier existe déjà : $cible" >&2; exit 1; }
-# Seulement ce que Git suit : ni dépendances installées, ni fichier de travail oublié.
-copier() { (cd "$racine/$1" && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$2"; }
-mkdir -p "$cible/$pile"
-[[ ! -d $racine/bases/$pile ]] || copier "bases/$pile" "$cible/$pile"
-copier "exemples/studio/$pile" "$cible/$pile"
-copier exemples/studio/essais "$(mkdir -p "$cible/essais" && echo "$cible/essais")"
-for commun in ATTENTES.md BANC.md contrat-prevu.yaml donnees.json base-jetable.sh; do cp -p "$racine/exemples/studio/$commun" "$cible/"; done
+[[ $# == 2 ]] || { echo "Usage : assembler.sh <pile> <dossier neuf>" >&2; exit 1; }
+racine=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+"$racine/creer.sh" "$1" "$2"
+revision=$(git -C "$racine" rev-parse HEAD)
+studio="$revision:exemples/studio"
+git -C "$racine" archive "$studio/$1" | tar -xf - -C "$2"
+git -C "$racine" archive --prefix=essais/ "$studio/essais" | tar -xf - -C "$2"
+git -C "$racine" archive --prefix=attentes/ "$studio" ATTENTES.md contrat-prevu.yaml donnees.json | tar -xf - -C "$2"

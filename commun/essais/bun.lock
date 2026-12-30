@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "studio-essais-http",
+      "name": "service-essais-http",
       "devDependencies": {
         "@playwright/test": "1.66.1",
         "ajv": "8.21.0",

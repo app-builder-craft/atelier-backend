@@ -1,29 +1,15 @@
 # atelier-backend
 
-Un guide et des essais pour qu'une IA construise un service, et pour prouver ce qu'il permet et ce qu'il refuse. Quatre piles : Laravel, Go, ASP.NET et Rust avec Axum.
-
-- [`AGENTS.md`](./AGENTS.md) : les règles de construction, valables pour toute pile.
-- [`bases/`](./bases) : pour chaque pile, un projet complet sans métier, à copier pour créer un service.
-- [`profils/`](./profils) : pour chaque pile, ce qu'elle fait déjà et ce qui trompe.
-- [`exemples/studio`](./exemples/studio/README.md) : un métier fictif posé sur chaque base, ses attentes gelées et ses essais communs.
-
-## Contrôles sur GitHub
-
-- **Garde** refuse une PR qui change à la fois un service et ce qui le juge. GitHub la lit sur `main` : une PR ne peut pas la modifier pour elle-même.
-- **Verify** crée le studio depuis la base de chaque pile concernée, puis le rejoue : ses contrôles, l'écart entre son contrat publié et le contrat prévu, puis toutes les attentes.
-
-Une PR qui change `.github/` ou les attentes passe donc seule, et sa relecture est la vraie barrière.
-
-L'atelier n'ajoute un outil que si le même manque est démontré sur deux piles.
-
-## Contrôler l'exemple
-
-Node 26, Bun et les programmes de PostgreSQL 16 dans le `PATH`, plus les outils de la pile.
+Un guide et des essais pour construire un service Laravel, Go, ASP.NET ou Axum.
 
 ```sh
-exemples/studio/assembler.sh go /tmp/studio   # ou laravel, aspnet, axum
-cd /tmp/studio/essais && bun install --frozen-lockfile --ignore-scripts
-bun run test --pile go
+./creer.sh go ../mon-service
 ```
 
-Pour Laravel, lance d'abord `composer install` dans `/tmp/studio/laravel`.
+Le nouveau dépôt contient le code de la pile, les [règles](./commun/AGENTS.md), les attentes communes, les essais HTTP et les contrôles GitHub. Suis son README pour installer les outils et écrire le métier. Les [profils](./profils/) expliquent les pièges de chaque pile.
+
+Pour rejouer le [Studio des lucioles](./exemples/studio/README.md), lance `exemples/studio/assembler.sh go /tmp/studio`. Pour chaque pile concernée, l’atelier contrôle la base et le studio avec les actions livrées.
+
+Dans le service, prépare une base PostgreSQL 16 jetable et configure `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. Depuis sa racine, lance `./verifier`, puis `oasdiff breaking --fail-on ERR attentes/contrat-prevu.yaml contrat.json` avec oasdiff 1.46.0. Les [essais HTTP](./commun/essais/README.md) se jouent avec Node 26 et Bun.
+
+Sur GitHub, rends `garde` et `verify` obligatoires sur `main`. La garde lit les workflows depuis `main`. Sépare les PR qui changent un service de celles qui changent ses attentes ou ses contrôles.
