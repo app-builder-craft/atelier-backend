@@ -1,6 +1,6 @@
 # Partir de la base Laravel
 
-Dans un dossier cible neuf, extrais `git archive REV:bases/laravel | tar -xf - -C "$cible"`. Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 16, puis lance `composer install`.
+Depuis l’atelier, lance `./creer.sh laravel ../mon-service`. Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 16, puis lance `composer install`.
 
 ## Écrire le métier
 
@@ -121,4 +121,4 @@ Pour publier l’opération, décris les refus particuliers avec `#[Response(sta
 
 Renseigne `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` pour le banc. Lance `./banc demarrer --session 3600`, `./banc preparer` et `./banc arreter`. Les ports se règlent par `BANC_PORT_A` et `BANC_PORT_B`.
 
-Pour `composer verify`, exporte `DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_DATABASE=service_tests` et crée cette seconde base jetable. Après un changement voulu, migre-la et exporte avec `php artisan scramble:export --fail-on-unknown --path=contrat.json`.
+Pour `./verifier`, utilise une base jetable dont le nom finit par `_tests`. Après un changement voulu, migre-la et exporte avec `php artisan scramble:export --fail-on-unknown --path=contrat.json`.

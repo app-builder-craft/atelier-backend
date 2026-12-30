@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"time"
 )
@@ -20,8 +22,24 @@ func preparerBase(ctx context.Context, db *sql.DB, args []string) (any, error) {
 	if len(args) != 0 {
 		return nil, errors.New("usage : banc preparer")
 	}
-	err := preparerEssai(ctx, db, []string{"local"}, []string{"lecteur"},
-		[]compteEssai{{"demo", "EXEMPLE-demo", "local", "lecteur"}}, nil, nil)
+	fichier, err := os.Open("attentes/donnees.json")
+	if err != nil {
+		return nil, err
+	}
+	defer fichier.Close()
+	var donnees struct {
+		Clients   []string
+		Droits    map[string]json.RawMessage
+		Personnes []compteEssai
+	}
+	if err := json.NewDecoder(fichier).Decode(&donnees); err != nil {
+		return nil, err
+	}
+	profils := make([]string, 0, len(donnees.Droits))
+	for profil := range donnees.Droits {
+		profils = append(profils, profil)
+	}
+	err = preparerEssai(ctx, db, donnees.Clients, profils, donnees.Personnes, nil, nil)
 	return map[string]time.Time{"instant": time.Now().UTC()}, err
 }
 

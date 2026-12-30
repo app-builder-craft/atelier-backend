@@ -1,10 +1,9 @@
 # Créer un service Go
 
-À la racine du dépôt, copie la base à la révision choisie dans un dossier neuf.
+À la racine du dépôt, crée un service dans un dossier neuf.
 
 ```sh
-mkdir /chemin/vers/un/dossier-neuf
-git archive HEAD:bases/go | tar -xf - -C /chemin/vers/un/dossier-neuf
+./creer.sh go /chemin/vers/un/dossier-neuf
 cd /chemin/vers/un/dossier-neuf
 go mod edit -module exemple.org/mon-service
 ```
@@ -92,7 +91,7 @@ Branche `preparer` et utilise `preparerEssai` pour créer clients, profils, comp
 
 ```sh
 go run . contrat > contrat.json
-make verifier
+./verifier
 ./banc demarrer --session 3600
 ./banc preparer
 ./banc arreter

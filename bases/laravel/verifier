@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export DB_CONNECTION=pgsql DB_HOST="${PGHOST:?}" DB_PORT="${PGPORT:?}"
+export DB_USERNAME="${PGUSER:?}" DB_DATABASE="${PGDATABASE:?}" DB_PASSWORD="${PGPASSWORD:-}"
+exec composer verify

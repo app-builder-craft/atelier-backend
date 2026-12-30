@@ -1,6 +1,6 @@
 # Créer un service Axum
 
-Copie ce dossier avec un dossier `target` propre. Renseigne `NOM`, `DESCRIPTION`,
+Depuis l’atelier, lance `./creer.sh axum ../mon-service`. Renseigne `NOM`, `DESCRIPTION`,
 `ADRESSE` (l’URL publiée) et `PREFIXE` dans `src/metier.rs`.
 Le premier routeur de `metier::routes` exige une session. Une opération sans
 droit déclaré est ouverte à **toute** session. Le second routeur reçoit les

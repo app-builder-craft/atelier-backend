@@ -34,7 +34,7 @@ type preparation struct {
 func preparerStudio(ctx context.Context, db *sql.DB, args []string) (any, error) {
 	options := flag.NewFlagSet("preparer", flag.ContinueOnError)
 	proche := options.Bool("proche", false, "rapproche les créneaux nord-proche et sud-proche")
-	fichier := options.String("donnees", "../donnees.json", "données fictives")
+	fichier := options.String("donnees", "attentes/donnees.json", "données fictives")
 	if err := options.Parse(args); err != nil {
 		return nil, err
 	}

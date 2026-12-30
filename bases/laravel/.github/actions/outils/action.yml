@@ -1,0 +1,16 @@
+name: Outils Laravel
+description: Installe PHP et les dépendances verrouillées.
+inputs:
+  service: { description: Chemin du service dans le dépôt, required: true }
+runs:
+  using: composite
+  steps:
+    - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
+      with:
+        php-version: '8.5'
+        extensions: pdo_pgsql, mbstring, dom, curl
+        tools: composer:2
+        coverage: none
+    - shell: bash
+      working-directory: ${{ inputs.service }}
+      run: composer install -n --prefer-dist --no-progress

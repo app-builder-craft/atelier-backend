@@ -1,0 +1,10 @@
+name: Outils ASP.NET
+description: Installe le SDK .NET du service.
+inputs:
+  service: { description: Chemin du service dans le dépôt, required: true }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        global-json-file: ${{ inputs.service }}/global.json
