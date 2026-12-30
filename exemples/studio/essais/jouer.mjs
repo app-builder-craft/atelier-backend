@@ -63,7 +63,7 @@ async function bilan(attendus) {
     }
     joues++
     for (const a of passage.annotations ?? []) {
-      if (a.type === 'verrous' && ['S01', 'S02'].includes(id) || a.type === 'trace' && id === 'P04') {
+      if (a.type === 'verrous' && ['S01', 'S02', 'S05'].includes(id) || a.type === 'trace' && id === 'P04') {
         console.log(`${id} · ${a.description}`)
       }
     }
