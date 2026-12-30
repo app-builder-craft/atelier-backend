@@ -57,12 +57,13 @@ portee() { # libellé, attendu, fichiers changés
   bash "$travail/portee.sh" > /dev/null 2>&1 && obtenu=$(tr '\n' ' ' < "$GITHUB_OUTPUT") || obtenu='refus '
   juger "portée · $1" "$2 " "$obtenu"
 }
-portee 'Go seul' 'laravel=non go=oui aspnet=non' "$S/go/a"
-portee 'documentation seule' 'laravel=non go=non aspnet=non' 'AGENTS.md profils/go.md'
-portee 'attentes' 'laravel=oui go=oui aspnet=non' "$S/ATTENTES.md"
-portee 'essais, nom accentué' 'laravel=oui go=oui aspnet=non' "$S/essais/résumé.mjs"
-portee 'contrôles' 'laravel=oui go=oui aspnet=non' '.github/a'
-portee 'service déclaré ajouté' 'laravel=non go=non aspnet=oui' "$S/aspnet/a"
+portee 'Go seul' 'laravel=non go=oui aspnet=non axum=non' "$S/go/a"
+portee 'documentation seule' 'laravel=non go=non aspnet=non axum=non' 'AGENTS.md profils/go.md'
+portee 'attentes' 'laravel=oui go=oui aspnet=non axum=non' "$S/ATTENTES.md"
+portee 'essais, nom accentué' 'laravel=oui go=oui aspnet=non axum=non' "$S/essais/résumé.mjs"
+portee 'contrôles' 'laravel=oui go=oui aspnet=non axum=non' '.github/a'
+portee 'service déclaré ajouté' 'laravel=non go=non aspnet=oui axum=non' "$S/aspnet/a"
+portee 'Rust ajouté' 'laravel=non go=non aspnet=non axum=oui' "$S/axum/src/main.rs"
 portee 'service non déclaré' 'refus' "$S/inconnu/a"
 git checkout -q -B pr main; git rm -rq $S/go; git commit -qm pr; git checkout -q --detach main; git merge -q --no-ff -m fusion pr; : > "$GITHUB_OUTPUT"
 bash "$travail/portee.sh" > /dev/null 2>&1 && obtenu=accepte || obtenu=refus
