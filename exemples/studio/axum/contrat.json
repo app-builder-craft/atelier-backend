@@ -175,7 +175,14 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Jeton": [
+              "/studio#reserver"
+            ]
+          }
+        ]
       }
     },
     "/sessions": {
