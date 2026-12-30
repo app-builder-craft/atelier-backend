@@ -42,7 +42,11 @@ func operationsCarnet(api huma.API, db *sql.DB) {
 			Titre string `json:"titre" minLength:"1"`
 		}
 	}
-	type reponse struct{ Body struct{ Titre string `json:"titre"` } }
+	type reponse struct {
+		Body struct {
+			Titre string `json:"titre"`
+		}
+	}
 	huma.Register(api, huma.Operation{
 		Method: "PUT", Path: "/notes/{id}", OperationID: "renommer",
 		Metadata: map[string]any{"droit": modifierNote},

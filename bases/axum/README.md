@@ -18,24 +18,37 @@ la table avec le reste des données d’essai. Ajoute une migration avec
 `CREATE TABLE cibles (client text REFERENCES clients, id text, ouverte boolean NOT NULL DEFAULT true, nom text NOT NULL, PRIMARY KEY (client, id));`
 
 ```rust
+use crate::{
+    base::Droit,
+    http::{Acces, Path, Service, autoriser},
+    modeles::ObjetJson,
+    probleme::{Motif, Probleme, Refus},
+};
 use axum::{Extension, Json, middleware::from_fn_with_state};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
-use crate::{base::Droit, http::{Acces, Path, Service, autoriser},
-    modeles::ObjetJson, probleme::{Motif, Probleme, Refus}};
 
 pub const FERMEE: Motif = Motif::new("fermee", 409, "Cible fermée");
-const RENOMMER: Droit = Droit { chemin: "/cibles", action: "renommer" };
+const RENOMMER: Droit = Droit {
+    chemin: "/cibles",
+    action: "renommer",
+};
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct Nom { valeur: String }
+struct Nom {
+    valeur: String,
+}
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct Demande { #[schema(value_type = Nom)] nom: ObjetJson<Nom> }
+struct Demande {
+    #[schema(value_type = Nom)]
+    nom: ObjetJson<Nom>,
+}
 
 pub fn routes() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(renommer))
+    OpenApiRouter::new()
+        .routes(routes!(renommer))
         .route_layer(from_fn_with_state(RENOMMER, autoriser))
 }
 
@@ -45,16 +58,30 @@ pub fn routes() -> OpenApiRouter {
     (status = 404, body = Probleme, content_type = "application/problem+json"), (status = 409, body = Probleme, content_type = "application/problem+json"),
     (status = 413, body = Probleme, content_type = "application/problem+json"), (status = 422, body = Probleme, content_type = "application/problem+json"),
     (status = 500, body = Probleme, content_type = "application/problem+json")))]
-async fn renommer(Extension(s): Extension<Service>, Extension(a): Extension<Acces>,
-    Path(id): Path<String>, ObjetJson(d): ObjetJson<Demande>) -> Result<Json<Nom>, Refus> {
+async fn renommer(
+    Extension(s): Extension<Service>,
+    Extension(a): Extension<Acces>,
+    Path(id): Path<String>,
+    ObjetJson(d): ObjetJson<Demande>,
+) -> Result<Json<Nom>, Refus> {
     let client = &a.identite.client;
     let mut tx = s.base.begin().await?;
-    let ouverte: Option<bool> = sqlx::query_scalar("SELECT ouverte FROM cibles WHERE client = $1 AND id = $2 FOR UPDATE")
-        .bind(client).bind(&id).fetch_optional(&mut *tx).await?;
+    let ouverte: Option<bool> =
+        sqlx::query_scalar("SELECT ouverte FROM cibles WHERE client = $1 AND id = $2 FOR UPDATE")
+            .bind(client)
+            .bind(&id)
+            .fetch_optional(&mut *tx)
+            .await?;
     a.relire(&mut tx).await?;
-    if !ouverte.ok_or(Refus::Introuvable)? { return Err(Refus::Metier(&FERMEE)); }
+    if !ouverte.ok_or(Refus::Introuvable)? {
+        return Err(Refus::Metier(&FERMEE));
+    }
     sqlx::query("UPDATE cibles SET nom = $3 WHERE client = $1 AND id = $2")
-        .bind(client).bind(&id).bind(&d.nom.0.valeur).execute(&mut *tx).await?;
+        .bind(client)
+        .bind(&id)
+        .bind(&d.nom.0.valeur)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(Json(d.nom.0))
 }

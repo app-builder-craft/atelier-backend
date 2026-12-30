@@ -6,18 +6,18 @@ Dans un dossier cible neuf, extrais `git archive REV:bases/laravel | tar -xf - -
 
 Configure le nom, les serveurs, le préfixe des refus et le menu dans `config/service.php`. Chaque entrée de menu associe `titre`, `chemin`, `actions` et éventuellement le `droit` qui la filtre. Déclare les refus métier dans `service.refus` sous la forme `motif => [statut, titre]`. Les routes de `routes/metier.php` exigent une session. Sans droit déclaré, une opération est ouverte à **toute** session. Pour une route publique, retire explicitement `auth:sanctum` avec `withoutMiddleware`.
 
-Cet exemple complet pour `routes/metier.php` change le profil d’un compte du même client. La table `users` est fournie par la base.
+### Exemple complet : modifier une cible
+
+Il change le profil d’un compte du même client. La table `users` est fournie par la base. Chaque morceau va dans son fichier : une classe ou un droit déclarés dans les routes disparaissent quand la production met les routes en cache.
+
+`app/Http/Requests/ChangerProfilRequest.php`
 
 ```php
 <?php
 
-use App\Http\Probleme;
-use App\Http\Requests\CorpsFerme;
-use App\Models\User;
-use Dedoc\Scramble\Attributes\Response;
-use Illuminate\Support\Facades\{DB, Gate, Route};
+namespace App\Http\Requests;
 
-class ChangerProfil extends CorpsFerme
+class ChangerProfilRequest extends CorpsFerme
 {
     /** @return array<string, list<string>> */
     public function rules(): array
@@ -25,30 +25,82 @@ class ChangerProfil extends CorpsFerme
         return ['profil' => ['required', 'string', 'in:membre,lecteur']];
     }
 }
-
-Gate::define('changer-profil', fn (User $user): bool => $user->profil === 'admin');
-config(['service.refus.profil-protege' => [409, 'Profil protégé']]);
-
-$changerProfil = #[Response(404, 'Compte introuvable.', Probleme::MEDIA)]
-#[Response(409, 'Profil protégé.', Probleme::MEDIA)]
-function (ChangerProfil $request, string $id): array {
-    $id = filter_var($id, FILTER_VALIDATE_INT);
-    abort_if($id === false, 404);
-    /** @var User $acteur */
-    $acteur = $request->user();
-
-    return DB::transaction(function () use ($acteur, $request, $id): array {
-        $cible = User::where('client', $acteur->client)->lockForUpdate()->findOrFail($id);
-        abort_unless($acteur->relireAcces('changer-profil')->client === $cible->client, 404);
-        abort_if($cible->profil === 'admin', 409, 'profil-protege');
-        $cible->profil = (string) $request->validated('profil');
-        $cible->save();
-
-        return ['id' => $cible->id, 'profil' => $cible->profil];
-    }, attempts: 3);
-};
-Route::patch('/comptes/{id}', $changerProfil)->whereNumber('id')->can('changer-profil');
 ```
+
+`app/Http/Controllers/CompteController.php`
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Probleme;
+use App\Http\Requests\ChangerProfilRequest;
+use App\Models\User;
+use Dedoc\Scramble\Attributes\Response;
+use Illuminate\Support\Facades\DB;
+
+class CompteController extends Controller
+{
+    /**
+     * Change le profil d’un compte du même client.
+     *
+     * @return array{id: int, profil: string}
+     */
+    #[Response(404, 'Compte introuvable.', Probleme::MEDIA)]
+    #[Response(409, 'Profil protégé.', Probleme::MEDIA)]
+    public function update(ChangerProfilRequest $request, string $id): array
+    {
+        $id = filter_var($id, FILTER_VALIDATE_INT);
+        abort_if($id === false, 404);
+        /** @var User $acteur */
+        $acteur = $request->user();
+
+        return DB::transaction(function () use ($acteur, $request, $id): array {
+            $cible = User::where('client', $acteur->client)->lockForUpdate()->findOrFail($id);
+            abort_unless($acteur->relireAcces('changer-profil')->client === $cible->client, 404);
+            abort_if($cible->profil === 'admin', 409, 'profil-protege');
+            $cible->profil = (string) $request->validated('profil');
+            $cible->save();
+
+            return ['id' => $cible->id, 'profil' => $cible->profil];
+        }, attempts: 3);
+    }
+}
+```
+
+`app/Providers/MetierServiceProvider.php`, à inscrire dans `bootstrap/providers.php`
+
+```php
+<?php
+
+namespace App\Providers;
+
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
+
+class MetierServiceProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        Gate::define('changer-profil', fn (User $user): bool => $user->profil === 'admin');
+    }
+}
+```
+
+`routes/metier.php`
+
+```php
+<?php
+
+use App\Http\Controllers\CompteController;
+use Illuminate\Support\Facades\Route;
+
+Route::patch('/comptes/{id}', [CompteController::class, 'update'])->whereNumber('id')->can('changer-profil');
+```
+
+`config/service.php` reçoit `'refus' => ['profil-protege' => [409, 'Profil protégé']]`.
 
 Pour publier l’opération, décris les refus particuliers avec `#[Response(statut, 'description', Probleme::MEDIA)]` de Scramble. Place les données fictives dans `database/preparer.php`, dont la fonction reçoit les options de `banc preparer`, et les lectures utiles aux essais dans `service.preuves`.
 
