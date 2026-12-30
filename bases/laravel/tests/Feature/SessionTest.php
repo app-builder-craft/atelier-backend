@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use InvalidArgumentException;
 use Tests\TestCase;
 
 class SessionTest extends TestCase
@@ -58,6 +59,14 @@ class SessionTest extends TestCase
         }
         $this->postJson('/sessions', $entree)->assertTooManyRequests()->assertHeader('Retry-After');
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_un_mot_de_passe_trop_long_pour_bcrypt_est_refuse_a_la_creation(): void
+    {
+        $limite = str_repeat('a', 72);
+        $this->assertTrue(Hash::check($limite, Hash::make($limite)));
+        $this->expectException(InvalidArgumentException::class);
+        Hash::make($limite.'a');
     }
 
     public function test_le_corps_est_ferme_et_borne(): void
