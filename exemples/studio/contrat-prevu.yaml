@@ -73,6 +73,8 @@ paths:
   /reservations:
     post:
       operationId: reserver
+      # OpenAPI 3.1 : le droit exigé, sous le nom que l'écran lit dans le menu.
+      security: [{ Jeton: ['/studio#reserver'] }]
       description: >-
         Exige le droit actuel /studio#reserver, y compris pour une reprise.
         Vérifie dans l’ordre la session, le droit, la validité de la demande
