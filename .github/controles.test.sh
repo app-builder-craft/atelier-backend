@@ -16,8 +16,9 @@ juger() { # libellé, attendu, obtenu
 # garde.yml : la liste des fichiers vient de GitHub, remplacée ici par une réponse connue.
 gh() { case "$*" in *files*) cat "$travail/pr.json" ;; *trees*) cat "$travail/arbre-gh.json" ;; *--jq*) echo "${TETE_LUE:-c}" ;; esac; }
 export -f gh; export travail
+SERVICE=.; export SERVICE
 garde() { # libellé, attendu, fichiers séparés par des espaces, [mode d'un fichier], [ligne retirée d'ATTENTES]
-  jq -n --arg f "$3" --arg r "${5:-}" '[$f | split(" ")[] | {filename: ., patch: (if endswith("ATTENTES.md") then $r else "" end)}]' > "$travail/pr.json"
+  jq -n --arg f "$3" --arg r "${5:-}" --arg statut "${STATUT:-modified}" '[$f | split(" ")[] | {filename: ., status: $statut, patch: (if endswith("ATTENTES.md") then $r else "" end)}]' > "$travail/pr.json"
   # Par défaut, chaque fichier de la PR existe dans son arbre.
   jq --arg m "${4:-100644}" --arg retire "${RETIRE:-aucun}" '{truncated: false, tree: [.[] | select(.filename | contains("/\($retire)/") | not) | {path: .filename, mode: $m}]}' "$travail/pr.json" > "$travail/arbre-gh.json"
   local n; n=$(jq length "$travail/pr.json")
@@ -63,6 +64,16 @@ garde 'livré · attentes et essais seuls' accepte 'attentes/ATTENTES.md essais/
 garde 'livré · code et attentes' refuse 'main.go attentes/ATTENTES.md'
 garde 'livré · code et essais' refuse 'main.go essais/metier.spec.mjs'
 garde 'livré · code et workflow' refuse 'main.go .github/workflows/verify.yml'
+C=attentes/en-service/android-100.json
+STATUT=added garde 'livré · enregistrer une version' accepte "$C"
+garde 'livré · réécrire une version' refuse "$C"
+STATUT=removed garde 'livré · retirer une version dans sa propre PR' accepte "$C"
+juger 'garde · livré · décision de retrait signalée' 1 "$(grep -c 'Retrait de contrats mobiles à décider' "$travail/garde.log" || true)"
+STATUT=removed garde 'livré · mêler retrait et service' refuse "$C main.go"
+SERVICE=projet/backend garde 'imbriqué · mêler instantané et service' refuse "projet/backend/$C projet/backend/main.go"
+SERVICE=projet/backend STATUT=added garde 'imbriqué · ajouter un instantané' accepte "projet/backend/$C"
+SERVICE=projet/backend STATUT=removed garde 'imbriqué · mêler retrait et réglage' refuse "projet/backend/$C .github/workflows/verify.yml"
+SERVICE=projet/backend garde 'imbriqué · une modification du web seule' accepte 'web/main.ts'
 garde 'livré · lien' refuse 'main.go' 120000
 garde 'livré · sous-module' refuse 'module' 160000
 NOMBRE=4000 garde 'livré · liste incomplète' refuse 'main.go'

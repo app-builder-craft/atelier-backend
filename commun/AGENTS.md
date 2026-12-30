@@ -20,6 +20,7 @@ Pour chaque ajout, ouvre trois PR.
 - Vérifie dans cet ordre la session (401), le droit courant pour l’action (403), puis l’appartenance de la cible au client (404). Tire la personne et son client de la session. Filtre aussi les listes. Voir une liste ne donne aucun droit d’agir. Le service fournit le menu et protège l’action, même sans relais ni écran.
 - Refuse les champs inconnus à tous les niveaux (422). Les refus suivent RFC 9457 (`application/problem+json`), avec un `type` traduisible et sans détail interne.
 - Garde le plafond JSON de la pile. Règle la taille des fichiers sur l’opération qui les reçoit, selon le besoin et le profil.
+- **Ne casse pas les téléphones déjà installés.** Quand une application mobile est publiée, son contrat est protégé dans `attentes/en-service/`. Lis [les règles](attentes/COMPATIBILITE-MOBILE.md) avant de changer ou de retirer ce qu'elle utilise.
 - Limite les tentatives de connexion. Les sessions expirent et se révoquent.
 - Lis [Écrire une opération](.agents/skills/ecrire-operation/SKILL.md).
 

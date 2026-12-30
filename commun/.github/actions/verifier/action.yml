@@ -1,5 +1,5 @@
 name: Vérifier le service
-description: Joue les contrôles natifs, la comparaison OpenAPI et toutes les attentes.
+description: Joue les contrôles natifs, les comparaisons OpenAPI et toutes les attentes.
 inputs:
   service: { description: Chemin du service dans le dépôt, required: true }
 runs:
@@ -29,6 +29,26 @@ runs:
         DOTNET_NOLOGO: '1'
       run: |
         export PATH="/usr/lib/postgresql/16/bin:$PATH"
+        if [[ -e attentes/en-service && ! -d attentes/en-service ]]; then
+          echo 'Les contrats mobiles doivent être rangés dans le dossier attentes/en-service.' >&2
+          exit 1
+        fi
+        shopt -s nullglob dotglob
+        for contrat in attentes/en-service/*; do
+          if [[ ! -f "$contrat" || -L "$contrat" || "$contrat" != *.json ]]; then
+            printf 'Contrat mobile en service invalide : %q. Déposez un export OpenAPI JSON.\n' "$contrat" >&2
+            exit 1
+          fi
+          printf 'Contrat mobile en service : %q\n' "$contrat"
+          # Une date x-sunset passée rend le retrait invisible à oasdiff.
+          # Le contrat reste protégé jusqu'au retrait de son fichier publié.
+          if ! jq -c 'walk(if type == "object" and .deprecated == true then del(."x-sunset") else . end)' "$contrat" |
+            "$RUNNER_TEMP/bin/oasdiff" breaking \
+              --config .github/actions/verifier/en-service.yml --fail-on ERR - contrat.json; then
+            printf 'Contrat mobile en service refusé : %q. Corrigez le service pour préserver cette version.\n' "$contrat" >&2
+            exit 1
+          fi
+        done
         essais/base-jetable.sh ./verifier
         "$RUNNER_TEMP/bin/oasdiff" breaking --fail-on ERR attentes/contrat-prevu.yaml contrat.json
         cd essais
