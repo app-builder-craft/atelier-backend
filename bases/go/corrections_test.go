@@ -90,27 +90,27 @@ func TestSessionsCorrigees(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO clients VALUES ('local');
 		INSERT INTO profils (identifiant) VALUES ('lecteur');
-		INSERT INTO personnes VALUES ('demo', 'local', 'lecteur', decode(repeat('00', 16), 'hex'), decode('`+secret+`', 'hex'));
-		INSERT INTO sessions VALUES (sha256(convert_to('jeton-essai', 'UTF8')), 'demo', now() + interval '1 hour');
+		INSERT INTO personnes VALUES ('Demo', 'local', 'lecteur', decode(repeat('00', 16), 'hex'), decode('`+secret+`', 'hex'));
+		INSERT INTO sessions VALUES (sha256(convert_to('jeton-essai', 'UTF8')), 'Demo', now() + interval '1 hour');
 	`); err != nil {
 		t.Fatal(err)
 	}
 	s := service{db: db, sessionSecondes: 3600}
 	mux := http.NewServeMux()
 	apiService(mux, s)
-	appeler := func(methode, corps string, jetons ...string) *httptest.ResponseRecorder {
+	appeler := func(methode, corps string, autorisations ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(methode, "/sessions", strings.NewReader(corps))
 		r.Header.Set("Content-Type", "application/json")
-		for _, jeton := range jetons {
-			r.Header.Add("Authorization", "Bearer "+jeton)
+		for _, valeur := range autorisations {
+			r.Header.Add("Authorization", valeur)
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		return w
 	}
 	for _, corps := range []string{
-		`{"Identifiant":"demo","mot_de_passe":"EXEMPLE-demo"}`,
-		`{"identifiant":"demo","mot_de_passe":"EXEMPLE-demo\u0000"}`,
+		`{"Identifiant":"Demo","mot_de_passe":"EXEMPLE-demo"}`,
+		`{"identifiant":"Demo","mot_de_passe":"EXEMPLE-demo\u0000"}`,
 	} {
 		if w := appeler("POST", corps); w.Code != 422 {
 			t.Errorf("entrée invalide : HTTP %d, attendu 422", w.Code)
@@ -127,21 +127,30 @@ func TestSessionsCorrigees(t *testing.T) {
 		t.Errorf("identifiant de 5000 caractères : HTTP %d, attendu 401", w.Code)
 	}
 
-	if w := appeler("DELETE", "", "jeton-essai", "inconnu"); w.Code != 401 || w.Header().Get("WWW-Authenticate") != "Bearer" {
+	if w := appeler("DELETE", "", "Bearer jeton-essai", "Bearer inconnu"); w.Code != 401 || w.Header().Get("WWW-Authenticate") != "Bearer" {
 		t.Errorf("Authorization en double : HTTP %d, attendu 401 avec challenge", w.Code)
 	}
-	if w := appeler("DELETE", "", "jeton-essai"); w.Code != 204 {
-		t.Errorf("session intacte : HTTP %d, attendu 204", w.Code)
+	if w := appeler("DELETE", "", "bEaReR jeton-essai"); w.Code != 204 {
+		t.Errorf("session intacte sous bEaReR : HTTP %d, attendu 204", w.Code)
 	}
 
-	tx, pid := verrou(t, ctx, db, "SELECT pg_advisory_xact_lock(hashtextextended('demo', 0))")
+	w := appeler("POST", `{"identifiant":"Demo","mot_de_passe":"EXEMPLE-demo"}`)
+	var session Session
+	if err := json.Unmarshal(w.Body.Bytes(), &session); w.Code != 200 || err != nil || session.Personne.Identifiant != "Demo" {
+		t.Errorf("identifiant de session : HTTP %d, personne %q, erreur %v", w.Code, session.Personne.Identifiant, err)
+	}
+	if w := appeler("DELETE", "", "Bearer "+session.Jeton); w.Code != 204 {
+		t.Fatalf("fermer la session : HTTP %d, attendu 204", w.Code)
+	}
+
+	tx, pid := verrou(t, ctx, db, "SELECT pg_advisory_xact_lock(hashtextextended('Demo', 0))")
 	reponse := make(chan error, 1)
 	go func() {
-		_, err := s.connecter(ctx, Entree{"demo", "EXEMPLE-demo"})
+		_, err := s.connecter(ctx, Entree{"Demo", "EXEMPLE-demo"})
 		reponse <- err
 	}()
 	attendreVerrou(t, ctx, db, pid, nom, 1)
-	if _, err := tx.ExecContext(ctx, "UPDATE personnes SET empreinte = decode('00', 'hex') WHERE identifiant = 'demo'"); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE personnes SET empreinte = decode('00', 'hex') WHERE identifiant = 'Demo'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -158,5 +167,34 @@ func TestSessionsCorrigees(t *testing.T) {
 	var sessions int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sessions").Scan(&sessions); err != nil || sessions != 0 {
 		t.Fatalf("sessions après refus : %d, erreur %v", sessions, err)
+	}
+}
+
+func TestLimiteDeConnexionRelueSousVerrou(t *testing.T) {
+	ctx, db, nom := baseVideTest(t)
+	tx, pid := verrou(t, ctx, db, "SELECT pg_advisory_xact_lock(hashtextextended('temoin', 0))")
+	s := service{db: db}
+	reponse := make(chan error, 1)
+	go func() {
+		_, err := s.connecter(ctx, Entree{"temoin", "EXEMPLE"})
+		reponse <- err
+	}()
+	attendreVerrou(t, ctx, db, pid, nom, 1)
+	digest := empreinte("temoin")
+	if _, err := tx.ExecContext(ctx, `INSERT INTO echecs_connexion
+		SELECT $1, clock_timestamp() FROM generate_series(1, 5)`, digest[:]); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-reponse:
+		var statut huma.StatusError
+		if !errors.As(err, &statut) || statut.GetStatus() != http.StatusTooManyRequests {
+			t.Fatalf("limite atteinte pendant l’attente du verrou : attendu 429, obtenu %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 }

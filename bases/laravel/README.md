@@ -1,6 +1,6 @@
-# Partir de la base Laravel
+# Service Laravel
 
-Depuis l’atelier, lance `./creer.sh laravel ../mon-service`. Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 16, puis lance `composer install`.
+Installe PHP 8.5 avec `pdo_pgsql`, Composer et PostgreSQL 16, puis lance `composer install`.
 
 ## Écrire le métier
 

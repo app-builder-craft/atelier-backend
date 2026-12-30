@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.OpenApi;
 
 namespace Atelier;
@@ -15,6 +16,7 @@ internal static class Contrat
     {
         options.AddDocumentTransformer((document, contexte, _) =>
         {
+            VerifierRoutes(document, contexte.ApplicationServices.GetRequiredService<EndpointDataSource>());
             document.Info.Title = service.Nom;
             document.Info.Version = "0.1.0";
             document.Info.Description = service.Description;
@@ -72,6 +74,33 @@ internal static class Contrat
             }
             return Task.CompletedTask;
         });
+    }
+
+    private static void VerifierRoutes(OpenApiDocument document, EndpointDataSource source)
+    {
+        var exportees = document.Paths.SelectMany(chemin =>
+            (chemin.Value.Operations ?? []).Keys.Select(methode => $"{methode} {chemin.Key}")).ToHashSet();
+        var enregistrees = new HashSet<string>();
+        foreach (var route in source.Endpoints.OfType<RouteEndpoint>())
+        {
+            var chemin = "/" + string.Join("/", route.RoutePattern.PathSegments.Select(segment =>
+                string.Concat(segment.Parts.Select(partie => partie switch
+                {
+                    RoutePatternParameterPart parametre => $"{{{parametre.Name}}}",
+                    RoutePatternLiteralPart litteral => litteral.Content,
+                    RoutePatternSeparatorPart separateur => separateur.Content,
+                    _ => throw new InvalidOperationException($"Segment de route inconnu : {partie}")
+                }))));
+            var methodes = route.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods;
+            foreach (var methode in methodes is { Count: > 0 } ? methodes : ["*"])
+                enregistrees.Add($"{methode} {chemin}");
+        }
+        var manquantes = enregistrees.Except(exportees).Order();
+        var fantomes = exportees.Except(enregistrees).Order();
+        if (!enregistrees.SetEquals(exportees))
+            throw new InvalidOperationException(
+                $"Routes sans opération exportée : [{string.Join(", ", manquantes)}]. " +
+                $"Opérations sans route enregistrée : [{string.Join(", ", fantomes)}].");
     }
 
     public static RouteHandlerBuilder DecrireCorps<T>(this RouteHandlerBuilder route) =>

@@ -225,3 +225,101 @@ async fn objets_imbriques_et_refus_communs() -> Result<(), Erreur> {
     assert_eq!(reponse.headers()[header::ALLOW], "DELETE,POST");
     Ok(())
 }
+
+#[tokio::test]
+async fn deux_droits_imbriques_sont_publies_exiges_et_relus() -> Result<(), Erreur> {
+    use crate::{http::Acces, probleme::Refus};
+    use axum::http::HeaderMap;
+    use utoipa_axum::routes;
+
+    const LIRE: Droit = Droit {
+        chemin: "/essai",
+        action: "lire",
+    };
+    const ECRIRE: Droit = Droit {
+        chemin: "/essai",
+        action: "ecrire",
+    };
+
+    #[utoipa::path(post, path = "/deux-droits", responses((status = 204)))]
+    async fn action(
+        Extension(service): Extension<Service>,
+        Extension(acces): Extension<Acces>,
+        entetes: HeaderMap,
+    ) -> Result<StatusCode, Refus> {
+        let mut tx = service.base.begin().await?;
+        if let Some(retire) = entetes.get("x-retirer") {
+            sqlx::query(
+                "UPDATE profils SET actions = array_remove(actions, $1) WHERE nom = 'complet'",
+            )
+            .bind(retire.to_str().unwrap())
+            .execute(&mut *tx)
+            .await?;
+        }
+        acces.relire(&mut tx).await?;
+        tx.rollback().await?;
+        Ok(StatusCode::NO_CONTENT)
+    }
+
+    let protegees = OpenApiRouter::new().routes(http::avec_droit(
+        http::avec_droit(routes!(action), LIRE),
+        ECRIRE,
+    ));
+    let (routeur, contrat) = http::assembler(protegees, OpenApiRouter::new());
+    let json = serde_json::to_value(contrat)?;
+    let droits = json["paths"]["/deux-droits"]["post"]["security"][0]["Jeton"]
+        .as_array()
+        .unwrap();
+    assert!(
+        droits.len() == 2
+            && droits.iter().any(|d| d == "lire")
+            && droits.iter().any(|d| d == "ecrire"),
+        "POST /deux-droits doit publier les deux droits : {droits:?}"
+    );
+
+    avec_schema(move |base| async move {
+        sqlx::raw_sql(
+            "INSERT INTO clients VALUES ('test');
+             INSERT INTO profils VALUES
+                ('lire', ARRAY['/essai'], ARRAY['lire']),
+                ('ecrire', ARRAY['/essai'], ARRAY['ecrire']),
+                ('complet', ARRAY['/essai'], ARRAY['lire', 'ecrire']);
+             INSERT INTO personnes
+                SELECT nom, 'test', nom, 'inutilisé' FROM profils WHERE nom IN ('lire', 'ecrire', 'complet');",
+        )
+        .execute(&base)
+        .await?;
+        let routeur = routeur.layer(Extension(Service {
+            base: base.clone(),
+            duree_session: 60,
+            factice: String::new(),
+        }));
+        for (profil, retrait, statut) in [
+            ("lire", None, StatusCode::FORBIDDEN),
+            ("ecrire", None, StatusCode::FORBIDDEN),
+            ("complet", None, StatusCode::NO_CONTENT),
+            ("complet", Some("lire"), StatusCode::FORBIDDEN),
+            ("complet", Some("ecrire"), StatusCode::FORBIDDEN),
+        ] {
+            let jeton = base::creer_session(&mut *base.acquire().await?, profil, 60)
+                .await
+                .expect("session d’essai");
+            let mut requete = Request::post("/deux-droits")
+                .header(header::AUTHORIZATION, format!("Bearer {jeton}"));
+            if let Some(droit) = retrait {
+                requete = requete.header("x-retirer", droit);
+            }
+            let reponse = routeur
+                .clone()
+                .oneshot(requete.body(Body::empty())?)
+                .await?;
+            assert_eq!(
+                reponse.status(),
+                statut,
+                "POST /deux-droits, profil {profil}, droit retiré avant relecture : {retrait:?}"
+            );
+        }
+        Ok(())
+    })
+    .await
+}
