@@ -13,11 +13,12 @@ juger() { # libellé, attendu, obtenu
 }
 
 # garde.yml : la liste des fichiers vient de GitHub, remplacée ici par une réponse connue.
-gh() { case "$*" in *pulls*) cat "$travail/pr.json" ;; *trees*) cat "$travail/arbre-gh.json" ;; esac; }
+gh() { case "$*" in *files*) cat "$travail/pr.json" ;; *trees*) cat "$travail/arbre-gh.json" ;; *--jq*) echo "${TETE_LUE:-c}" ;; esac; }
 export -f gh; export travail
 garde() { # libellé, attendu, fichiers séparés par des espaces, [mode d'un fichier], [ligne retirée d'ATTENTES]
   jq -n --arg f "$3" --arg r "${5:-}" '[$f | split(" ")[] | {filename: ., patch: (if . == "exemples/studio/ATTENTES.md" then $r else "" end)}]' > "$travail/pr.json"
-  jq -n --arg m "${4:-100644}" '{truncated: false, tree: [{path: "x", mode: $m}]}' > "$travail/arbre-gh.json"
+  # Par défaut, chaque fichier de la PR existe dans son arbre.
+  jq --arg m "${4:-100644}" --arg retire "${RETIRE:-aucun}" '{truncated: false, tree: [.[] | select(.filename | contains("/\($retire)/") | not) | {path: .filename, mode: $m}]}' "$travail/pr.json" > "$travail/arbre-gh.json"
   local n; n=$(jq length "$travail/pr.json")
   (cd "$travail" && DEPOT=a/b NUMERO=1 NOMBRE=${NOMBRE:-$n} SOURCE=a/b TETE=c bash garde.sh > garde.log 2>&1) && obtenu=accepte || obtenu=refuse
   juger "garde · $1" "$2" "$obtenu"
@@ -34,8 +35,14 @@ garde 'un service nouveau et les essais' refuse "$S/rust/src/main.rs $S/essais/r
 garde 'un lien symbolique' refuse "$S/go/api.go" 120000
 garde 'un sous-module' refuse 'commun' 160000
 NOMBRE=4000 garde 'une liste incomplète' refuse "$S/go/api.go"
+TETE_LUE=d garde 'une PR changée pendant le contrôle' refuse "$S/go/api.go"
+RETIRE=go garde 'un service entièrement retiré avec sa déclaration' accepte "$S/go/api.go .github/workflows/verify.yml"
 garde 'une attente retirée est annoncée' accepte "$S/ATTENTES.md" 100644 '-| R01 | nina | nord |'
 juger 'garde · le nom de l’attente retirée' 1 "$(grep -c 'Attentes retirées.*R01' "$travail/garde.log" || true)"
+jq -n '[{filename: "exemples/studio/essais/a\n::warning::faux\tb.mjs"}, {filename: "exemples/studio/go/a"}]' > "$travail/pr.json"
+jq -n '{truncated: false, tree: [{path: "exemples/studio/go/a", mode: "100644"}]}' > "$travail/arbre-gh.json"
+(cd "$travail" && DEPOT=a/b NUMERO=1 NOMBRE=2 SOURCE=a/b TETE=c bash garde.sh > garde.log 2>&1) && obtenu=accepte || obtenu=refuse
+juger 'garde · un nom de fichier piégé reste une seule annonce' 'refuse 0' "$obtenu $(grep -c '^::warning::faux' "$travail/garde.log" || true)"
 unset -f gh
 
 # verify.yml : un vrai dépôt, un vrai commit de fusion à deux parents.
@@ -57,6 +64,9 @@ portee 'essais, nom accentué' 'laravel=oui go=oui aspnet=non' "$S/essais/résum
 portee 'contrôles' 'laravel=oui go=oui aspnet=non' '.github/a'
 portee 'service déclaré ajouté' 'laravel=non go=non aspnet=oui' "$S/aspnet/a"
 portee 'service non déclaré' 'refus' "$S/inconnu/a"
+git checkout -q -B pr main; git rm -rq $S/go; git commit -qm pr; git checkout -q --detach main; git merge -q --no-ff -m fusion pr; : > "$GITHUB_OUTPUT"
+bash "$travail/portee.sh" > /dev/null 2>&1 && obtenu=accepte || obtenu=refus
+juger 'portée · service déclaré disparu' refus "$obtenu"
 cd "$racine"
 
 verdict() { # libellé, attendu, résultats des services
@@ -64,6 +74,7 @@ verdict() { # libellé, attendu, résultats des services
   juger "verdict · $1" "$2" "$obtenu"
 }
 p='"portee":{"result":"success","outputs":{"laravel":"non","go":"oui"}}'
+verdict 'un service sans résultat' rouge "{$p,\"go\":{\"result\":\"success\"}}"
 verdict 'le service concerné est vert' vert "{$p,\"laravel\":{\"result\":\"skipped\"},\"go\":{\"result\":\"success\"}}"
 verdict 'le service concerné est rouge' rouge "{$p,\"laravel\":{\"result\":\"skipped\"},\"go\":{\"result\":\"failure\"}}"
 verdict 'le service concerné est sauté' rouge "{$p,\"laravel\":{\"result\":\"skipped\"},\"go\":{\"result\":\"skipped\"}}"
