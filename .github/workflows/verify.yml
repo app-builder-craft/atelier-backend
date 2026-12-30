@@ -95,11 +95,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - run: exemples/studio/assembler.sh go "$RUNNER_TEMP/studio"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version-file: exemples/studio/go/go.mod
+          go-version-file: ${{ runner.temp }}/studio/go/go.mod
           cache: false
-      - run: exemples/studio/assembler.sh go "$RUNNER_TEMP/studio"
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Contrôler le service
         working-directory: ${{ runner.temp }}/studio/go
@@ -121,10 +121,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - run: exemples/studio/assembler.sh aspnet "$RUNNER_TEMP/studio"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
-          global-json-file: exemples/studio/aspnet/global.json
-      - run: exemples/studio/assembler.sh aspnet "$RUNNER_TEMP/studio"
+          global-json-file: ${{ runner.temp }}/studio/aspnet/global.json
       - run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - name: Contrôler le service
         working-directory: ${{ runner.temp }}/studio/aspnet
