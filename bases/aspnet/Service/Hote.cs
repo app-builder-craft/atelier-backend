@@ -87,7 +87,7 @@ internal static class Hote
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.Limits.MaxRequestBodySize = Corps.TailleMaximale;
+            options.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Kestrel:Limits:MaxRequestBodySize");
             options.Listen(hote, port);
         });
         var secondes = int.Parse(builder.Configuration["SessionSecondes"] ?? "3600", CultureInfo.InvariantCulture);

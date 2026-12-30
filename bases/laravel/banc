@@ -42,7 +42,7 @@ configurer_base() {
     export DB_USERNAME="${PGUSER:?PGUSER manquant}" DB_DATABASE="${PGDATABASE:?PGDATABASE manquant}"
     export DB_CONNECTION=pgsql DB_URL='' DB_PASSWORD="${PGPASSWORD:-}"
     export APP_ENV=banc APP_DEBUG=false CACHE_STORE=database SESSION_DRIVER=array
-    export BCRYPT_ROUNDS=4 # réglage des essais Laravel, la production garde 12
+    export BCRYPT_ROUNDS=4 # réglage des essais de compatibilité bcrypt
     export APP_CONFIG_CACHE="$etat/config-inutilise.php" APP_ROUTES_CACHE="$etat/routes-inutilisees.php"
     unset PHP_CLI_SERVER_WORKERS
     [[ -f "$routeur" ]] || echec 'Installer les dépendances avec composer install.'
@@ -72,7 +72,7 @@ demarrer() {
     trap 'exit 1' HUP INT TERM
 
     for port in "$port_a" "$port_b"; do
-        (cd public && exec php -d expose_php=0 -d display_errors=0 -d display_startup_errors=0 -S "127.0.0.1:$port" "$routeur") </dev/null >"$etat/serveur-$port.log" 2>&1 &
+        (cd public && exec php -d post_max_size=0 -d expose_php=0 -d display_errors=0 -d display_startup_errors=0 -S "127.0.0.1:$port" "$routeur") </dev/null >"$etat/serveur-$port.log" 2>&1 &
         printf '%s %s\n' "$!" "$port" > "$etat/pid-$port"
     done
 

@@ -14,7 +14,7 @@ import (
 func TestRefusHTTP(t *testing.T) {
 	mux := http.NewServeMux()
 	api := apiService(mux, service{})
-	huma.Register(api, huma.Operation{Method: "POST", Path: "/exemple", OperationID: "exemple"},
+	enregistrer(api, huma.Operation{Method: "POST", Path: "/exemple", OperationID: "exemple"},
 		func(context.Context, *struct{ Body Entree }) (*struct{}, error) {
 			t.Fatal("opération exécutée sans session")
 			return nil, nil
@@ -28,7 +28,7 @@ func TestRefusHTTP(t *testing.T) {
 		{"opération sans déclaration d’accès", "POST", "/exemple", "{", 401, identification},
 		{"corps mal formé", "POST", "/sessions", "{", 400, invalide},
 		{"champ inconnu", "POST", "/sessions", `{"identifiant":"demo","mot_de_passe":"EXEMPLE-demo","autre":true}`, 422, invalide},
-		{"corps fragmenté hors limite", "POST", "/sessions", strings.Repeat(" ", 1024*1024+1), 413, invalide},
+		{"corps fragmenté au-delà de 1 Mio puis JSON invalide", "POST", "/sessions", strings.Repeat(" ", 1024*1024+1), 400, invalide},
 		{"opération inconnue", "GET", "/inconnue", "", 404, invalide},
 	} {
 		t.Run(cas.nom, func(t *testing.T) {

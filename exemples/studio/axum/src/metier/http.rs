@@ -42,7 +42,6 @@ pub async fn lister(
         (status = 403, description = "Droit de réserver absent.", body = Probleme, content_type = "application/problem+json"),
         (status = 404, description = "Créneau absent ou hors client.", body = Probleme, content_type = "application/problem+json"),
         (status = 409, description = format!("Début atteint ({}) ou créneau futur occupé par autrui ({}).", COMMENCE.uri(), OCCUPE.uri()), body = Probleme, content_type = "application/problem+json"),
-        (status = 413, description = "Corps supérieur à 2 Mio.", body = Probleme, content_type = "application/problem+json"),
         (status = 422, description = "Corps JSON non conforme.", body = Probleme, content_type = "application/problem+json"),
         (status = 500, description = "Erreur interne. Les écritures de la transaction sont atomiques.", body = Probleme, content_type = "application/problem+json")
     )

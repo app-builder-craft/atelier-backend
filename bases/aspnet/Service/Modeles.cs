@@ -28,8 +28,6 @@ internal sealed record EntreeMenu(
 
 internal static class Corps
 {
-    public const long TailleMaximale = 30_000_000;
-
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false,
@@ -45,9 +43,6 @@ internal static class Corps
         if (!MediaTypeHeaderValue.TryParse(requete.ContentType, out var media)
             || !media.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
             return (null, Refus.Format);
-
-        if (requete.ContentLength > TailleMaximale)
-            return (null, Refus.Volumineux);
 
         JsonElement json;
         try

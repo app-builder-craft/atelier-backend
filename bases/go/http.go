@@ -132,6 +132,14 @@ func (s service) autoriser(api huma.API, ctx huma.Context, suivant func(huma.Con
 	}
 }
 
+// Huma choisit 1 Mio lorsque MaxBodyBytes vaut zéro.
+func enregistrer[I, O any](api huma.API, operation huma.Operation, traiter func(context.Context, *I) (*O, error)) {
+	if operation.MaxBodyBytes == 0 {
+		operation.MaxBodyBytes = -1
+	}
+	huma.Register(api, operation, traiter)
+}
+
 func apiService(routeur *http.ServeMux, s service) huma.API {
 	api := humago.New(routeur, configurationContrat())
 	routeur.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +151,7 @@ func apiService(routeur *http.ServeMux, s service) huma.API {
 		s.autoriser(api, huma.WithContext(ctx, requete), suivant)
 	})
 
-	huma.Register(api, huma.Operation{
+	enregistrer(api, huma.Operation{
 		Method: http.MethodPost, Path: "/sessions", OperationID: "entrer",
 		Description: "Ouvre une session personnelle pour une heure par défaut, sans prolongation. Cinq échecs en une minute limitent la tentative suivante du même identifiant.",
 		Security:    []map[string][]string{},
@@ -159,7 +167,7 @@ func apiService(routeur *http.ServeMux, s service) huma.API {
 		return &struct{ Body Session }{session}, nil
 	})
 
-	huma.Register(api, huma.Operation{
+	enregistrer(api, huma.Operation{
 		Method: http.MethodDelete, Path: "/sessions", OperationID: "sortir",
 		Description: "Révoque uniquement la session présentée.",
 		Responses: map[string]*huma.Response{

@@ -145,16 +145,6 @@
               }
             }
           },
-          "413": {
-            "description": "Corps supérieur à 2 Mio.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Probleme"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Corps JSON non conforme.",
             "content": {
@@ -231,16 +221,6 @@
                 "description": "Bearer"
               }
             },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Probleme"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Corps supérieur à 2 Mio.",
             "content": {
               "application/problem+json": {
                 "schema": {

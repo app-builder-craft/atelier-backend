@@ -25,6 +25,6 @@ internal static class Studio
             .DecrireCorps<Demande>()
             .WithDescription("Vérifie la session, le droit actuel, le corps puis le client. La reprise personnelle précède le contrôle du début et de l’occupation. La réservation et la trace sont atomiques.")
             .DecrireRefus(Refus.Illisible, Refus.Identification, Refus.Interdit, Introuvable, Commence,
-                Occupe, Refus.Volumineux, Refus.Format, Refus.Invalide, Refus.Interne);
+                Occupe, Refus.Format, Refus.Invalide, Refus.Interne);
     }
 }

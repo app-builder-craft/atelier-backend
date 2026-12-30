@@ -17,8 +17,8 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 class SessionController extends Controller
 {
-    // Coût bcrypt identique à celui des comptes réels.
-    private const MOT_DE_PASSE_INCONNU = '$2y$12$d9Fr1qIsakgFXMQ7kY2hXuvL/82lsIL3OR.wC3A38Ahcqe6vRJX32';
+    // Même coût Argon2id que pour les comptes neufs.
+    private const MOT_DE_PASSE_INCONNU = '$argon2id$v=19$m=65536,t=4,p=1$yldwsUTzegSYQgcMj7vG5A$/jem5mFG7/sIfz0k63buMnjNvQtKeXgEL0hi52Shajw';
 
     /** Ouvre une session personnelle et renvoie les actions actuellement permises. */
     #[Reponse(401, 'Identification requise.', Probleme::MEDIA)]
@@ -37,10 +37,16 @@ class SessionController extends Controller
 
             $user = User::where('identifiant', $identifiant)->first();
             DB::disconnect();
-            $motDePasseValide = strlen($motDePasse) <= 72;
-            $valide = Hash::check($motDePasseValide ? $motDePasse : '', $user->password ?? self::MOT_DE_PASSE_INCONNU);
+            $empreinte = $user->password ?? self::MOT_DE_PASSE_INCONNU;
+            if (password_get_info($empreinte)['algoName'] === 'bcrypt') {
+                // Bcrypt ignore au-delà de 72 octets. Refuser un suffixe ajouté sur un ancien compte.
+                $compatible = strlen($motDePasse) <= 72;
+                $valide = Hash::driver('bcrypt')->check($compatible ? $motDePasse : '', $empreinte) && $compatible;
+            } else {
+                $valide = Hash::check($motDePasse, $empreinte);
+            }
 
-            if (! $user || ! $valide || ! $motDePasseValide) {
+            if (! $user || ! $valide) {
                 RateLimiter::increment($cle, 60);
                 abort(401);
             }
