@@ -69,6 +69,8 @@ Jouer les cinq échecs de C11 et le sixième essai C12 en moins d’une minute. 
 | C14 | nora | nord | C12, après Retry-After | `POST /sessions E(nora)` | 200 | Session(nora) | + session de nora |
 | C15 | absent | aucun | départ | six fois `POST /sessions {"identifiant":"absent","mot_de_passe":"FAUX"}` | 401 cinq fois<br>429 la sixième | Identification<br>TropDeTentatives | = |
 | C16 | nora | nord | départ | `POST /sessions E(nora) + {"identifiant_confirmation":"bis"}` | 422 | Invalide | = |
+| C17 | nora | nord | départ | `POST /sessions E(nora)`, identifiant suivi du caractère nul `\u0000` | 401 ou 422 | Identification ou Invalide | = |
+| C18 | nora | nord | départ | `POST /sessions E(nora)`, mot de passe de 32 Mio | 413 | Invalide | = |
 | D01 | nora et noe | nord | C04, plus une session de noe | `DELETE /sessions` avec a<br>`GET /creneaux` avec b<br>`GET /creneaux` avec le jeton de noe | 204<br>200<br>200 | vide<br>Libre<br>Libre | révoquer a seule |
 | D02 | nora | nord | D01, jeton a | `GET /creneaux` | 401 | Identification | = |
 | D03 | nora | nord | D01, jeton a | `POST /reservations {"creneau":"nord-proche"}` | 401 | Identification | = |
@@ -136,6 +138,8 @@ Pour T03 et T04, reprendre R06 avec le début de nord-proche rapproché dès la 
 | V07 | nora | nord | C01 | `POST /reservations {"creneau":"sud-proche","client":"sud"}` | 422 | Invalide | = |
 | V08 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche","identifiant":"noe"}` | 422 | Invalide | = |
 | V09 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche","_token":"abc"}`, puis avec `_method`, puis avec `creneau_confirmation` | 422 | Invalide | = |
+| V10 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche\u0000"}` | 404 ou 422 | Introuvable ou Invalide | = |
+| V11 | nora | nord | C01 | `POST /reservations`, créneau de 32 Mio | 413 | Invalide | = |
 | T01 | nora | nord | C01, nord-passe déjà commencé | `POST /reservations {"creneau":"nord-passe"}` | 409 | Commence | = |
 | T02 | nora | nord | C01, début de nord-au-debut égal à l’instant de comparaison, essai interne de chaque pile | `POST /reservations {"creneau":"nord-au-debut"}` | 409 | Commence | = |
 | T03 | nora | nord | R06 dans la variante à début proche, après le début | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | = |
