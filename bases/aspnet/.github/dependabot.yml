@@ -1,0 +1,32 @@
+# Dans un projet complet, fusionner ces entrées dans /.github/dependabot.yml.
+# Préfixer les dossiers par le chemin du service, sauf / pour les workflows GitHub.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      paquets-dotnet:
+        patterns: ["*"]
+  - package-ecosystem: dotnet-sdk
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: bun
+    directory: "/essais"
+    schedule:
+      interval: weekly
+    groups:
+      essais-http:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/verifier"
+      - "/.github/actions/outils"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

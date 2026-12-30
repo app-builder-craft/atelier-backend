@@ -1,0 +1,20 @@
+# Chemins relatifs au service, motifs Bash. La première règle l’emporte.
+service BESOIN.md
+service attentes/*
+service contrat.json
+service service.go
+service src/metier.rs
+service routes/metier.php
+atelier README.md
+atelier PROFIL.md
+atelier AGENTS.md
+atelier .agents/skills/*
+partage .github/dependabot.yml
+atelier .github/*
+atelier verifier
+atelier Makefile
+atelier phpstan.neon
+atelier essais/*
+# Les fichiers livrés restants (banc, configuration, dépendances, migrations,
+# contrôles natifs, sessions, droits, etc.) peuvent évoluer des deux côtés.
+partage *

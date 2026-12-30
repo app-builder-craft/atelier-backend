@@ -15,3 +15,13 @@ Le binding JSON typé peut convertir les erreurs de forme en 400. Le routage peu
 Ajouter `Microsoft.AspNetCore.OpenApi` et `Microsoft.Extensions.ApiDescription.Server` pour l’export MSBuild. `AddOpenApi` suffit côté routes. Le générateur découvre les réponses typées, les tableaux et les schémas des DTO. Déclarer les corps lus explicitement, les refus, leurs en-têtes et la sécurité dans les métadonnées. Une énumération écrite en texte sort sans `type` : l’ajouter par un transformateur de schéma. Exporter dans un dossier à part et comparer au contrat publié, que la compilation écraserait sinon. L’export exécute le programme pendant la compilation : tout ce qui touche la base au démarrage doit s’abstenir quand l’assembly d’entrée est `GetDocument.Insider`. Le mode OpenAPI 3.1 du SDK utilisé écrit 3.1.2.
 
 Pour une dépréciation consentie, encadre l’appel par `#pragma warning disable` et `#pragma warning restore` avec le seul diagnostic et la raison.
+
+## Versions disponibles
+
+Depuis la racine du service, lance cette consultation en dehors de `./verifier`.
+
+```sh
+dotnet list package --outdated --no-restore || printf '%s\n' 'Consultation des versions indisponible.' >&2
+```
+
+Lance `dotnet restore` au préalable pour disposer des dépendances résolues. [Documentation](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-package-list)

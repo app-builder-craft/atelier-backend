@@ -10,6 +10,16 @@ Pour un service, pars du README de la base. Ce qui suit dit comment elle a été
 
 Crée d'abord le projet, puis lis les aides que Laravel Boost y installe (`AGENTS.md` et ses compétences). Retire Boost et ce qui ne sert pas avant la remise.
 
+## Versions disponibles
+
+Depuis la racine du service, lance cette consultation en dehors de `./verifier`.
+
+```sh
+composer outdated --direct || printf '%s\n' 'Consultation des versions indisponible.' >&2
+```
+
+Pour inclure les dépendances indirectes, retire `--direct`. [Documentation](https://getcomposer.org/doc/03-cli.md#outdated)
+
 ## Créer
 
 Versions vérifiées le 29 décembre 2026. Relis les dernières versions stables avant de les reprendre.
