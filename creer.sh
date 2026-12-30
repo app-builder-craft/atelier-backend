@@ -10,5 +10,6 @@ mkdir -- "$cible"
 for dossier in "bases/$pile" commun; do
     git -C "$racine" archive "$revision:$dossier" | tar -xf - -C "$cible"
 done
+git -C "$racine" show "$revision:profils/$pile.md" > "$cible/PROFIL.md"
 printf '\n---\n\nPile : `%s`. Révision de l’atelier : `%s`.\n' "$pile" "$revision" >> "$cible/README.md"
 git init -q -b main -- "$cible"

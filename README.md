@@ -6,7 +6,7 @@ Un guide et des essais pour construire un service Laravel, Go, ASP.NET ou Axum.
 ./creer.sh go ../mon-service
 ```
 
-Le nouveau dépôt contient le code de la pile, les [règles](./commun/AGENTS.md), les attentes communes, les essais HTTP et les contrôles GitHub. Suis son README pour installer les outils et écrire le métier. Les [profils](./profils/) expliquent les pièges de chaque pile.
+Le nouveau dépôt contient le code de la pile, les [règles](./commun/AGENTS.md), le modèle `BESOIN.md`, le profil de la pile, un skill technique, les attentes communes, les essais HTTP et les contrôles GitHub. Suis son README pour installer les outils et écrire le métier. Les [profils](./profils/) expliquent les pièges de chaque pile.
 
 Pour rejouer le [Studio des lucioles](./exemples/studio/README.md), lance `exemples/studio/assembler.sh go /tmp/studio`. Pour chaque pile concernée, l’atelier contrôle la base et le studio avec les actions livrées.
 
