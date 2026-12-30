@@ -11,6 +11,8 @@ Les refus suivent le contrat prévu, ne divulguent aucun secret et laissent les 
 ## Opérations ouvertes à toute session
 
 - `DELETE /sessions` (D01)
+- `GET /sessions` (I01)
+- `GET /sessions/signal` (I02)
 
 ## Exemples
 
@@ -33,5 +35,9 @@ Les refus suivent le contrat prévu, ne divulguent aucun secret et laissent les 
 | D01 | A avec deux sessions et B avec une session | `DELETE /sessions` avec le premier jeton de A → 204, toutes les opérations fermées avec ce jeton → 401, les deux autres jetons → 204 chacun | Chaque appel réussi révoque uniquement le jeton présenté |
 | A02 | Anonyme avec un jeton inventé | `DELETE /sessions` → 401 | Aucune révocation |
 | A03 | A avec une session à durée courte | Toutes les opérations fermées après expiration → 401 | Aucune révocation |
-| A07 | Anonyme | Toutes les opérations protégées du contrat publié → 401. L'accès publié de chaque opération est celui du contrat prévu, et les listes ci-dessus correspondent au contrat prévu, brouillons compris. | Aucune écriture métier |
+| A07 | Anonyme | Toutes les opérations protégées du contrat publié → 401. Chaque opération stable du contrat prévu est publiée. L'accès publié de chaque opération est celui du contrat prévu, et les listes ci-dessus correspondent au contrat prévu, brouillons compris. | Aucune écriture métier |
 | A11 | A avec un jeton valide | `DELETE /sessions` sous le schéma `Basic` → 401, sous `Bearer` → 204 | Seul l'appel sous Bearer révoque le jeton |
+| I01 <!-- contrat: GET /sessions --> | A connecté, même projection | `GET /sessions` avec Bearer → 200, réponse de connexion sans jeton, `ETag`, `Cache-Control: private, no-store`. Même appel avec `If-None-Match` correspondant → 304 vide et mêmes en-têtes. | Aucune écriture |
+| I02 <!-- contrat: GET /sessions/signal --> | A avec deux sessions et deux flux ouverts | `GET /sessions/signal` → 200 SSE, première trame `relis` vide. `DELETE /sessions` avec le premier jeton → 204. Premier flux → `relis` puis fin. `GET /sessions` conditionnel → 401 pour le premier jeton, 200 pour le second. | Seul le premier jeton est révoqué |
+| I03 <!-- contrat: GET /sessions/signal --> | A avec quatre flux simultanés sur une instance | Cinquième `GET /sessions/signal` avec son autre jeton → 429 avec `Retry-After: 5`. | Aucune écriture |
+| I04 <!-- contrat: GET /sessions/signal --> | A avec une session valide | Garder `GET /sessions/signal` ouvert. Après la première trame `relis`, recevoir un commentaire SSE à 15 s. | Aucune écriture |
