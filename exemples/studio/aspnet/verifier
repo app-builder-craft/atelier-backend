@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+
+export=$(mktemp -d)
+trap 'rm -rf "$export"' EXIT
+
+dotnet restore
+dotnet format --verify-no-changes --no-restore
+dotnet build --no-restore -warnaserror -p:OpenApiGenerateDocumentsOnBuild=true "-p:OpenApiDocumentsDirectory=$export"
+diff contrat.json "$export/contrat.json"
+dotnet test --no-build --no-restore
+resultat=$(dotnet list package --vulnerable --include-transitive --format json)
+printf '%s\n' "$resultat"
+jq -e '[.projects[] | (.frameworks // [])[] | (.topLevelPackages // [])[], (.transitivePackages // [])[] | (.vulnerabilities // [])[]] | length == 0' <<< "$resultat" >/dev/null
