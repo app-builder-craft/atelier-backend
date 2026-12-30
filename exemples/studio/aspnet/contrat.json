@@ -1,0 +1,566 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Studio des lucioles",
+    "description": "Créneaux de 30 minutes, débuts en UTC. Les paramètres de requête inconnus sont ignorés.",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "https://studio-lucioles.example"
+    }
+  ],
+  "paths": {
+    "/sessions": {
+      "post": {
+        "tags": [
+          "Api"
+        ],
+        "description": "Ouvre une session personnelle valable une heure par défaut, sans prolongation. Après cinq échecs en une minute pour l’identifiant, nouvel essai après Retry-After.",
+        "operationId": "entrer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identification requise (urn:studio:identification)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Schéma Bearer.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Demande trop volumineuse (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Type de contenu non pris en charge (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Demande invalide (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Trop de tentatives (urn:studio:trop-de-tentatives)",
+            "headers": {
+              "Retry-After": {
+                "description": "Secondes avant un nouvel essai.",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne (urn:studio:erreur-interne)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ]
+      },
+      "delete": {
+        "tags": [
+          "Api"
+        ],
+        "description": "Révoque seulement la session présentée.",
+        "operationId": "sortir",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Identification requise (urn:studio:identification)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Schéma Bearer.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne (urn:studio:erreur-interne)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/creneaux": {
+      "get": {
+        "tags": [
+          "Api"
+        ],
+        "description": "Créneaux strictement futurs du client de la session, dans l’ordre des débuts.",
+        "operationId": "lister",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Creneau"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identification requise (urn:studio:identification)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Schéma Bearer.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne (urn:studio:erreur-interne)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservations": {
+      "post": {
+        "tags": [
+          "Api"
+        ],
+        "description": "Vérifie la session, le droit actuel, le corps puis le client. La reprise personnelle précède le contrôle du début et de l’occupation. La réservation et la trace sont atomiques.",
+        "operationId": "reserver",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Demande"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reservation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identification requise (urn:studio:identification)",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Schéma Bearer.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action interdite (urn:studio:interdit)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Créneau introuvable (urn:studio:introuvable)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Créneau commencé (urn:studio:commence) / Créneau occupé (urn:studio:occupe)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Demande trop volumineuse (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Type de contenu non pris en charge (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Demande invalide (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne (urn:studio:erreur-interne)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Creneau": {
+        "required": [
+          "creneau",
+          "debut",
+          "etat"
+        ],
+        "type": "object",
+        "properties": {
+          "creneau": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "debut": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etat": {
+            "$ref": "#/components/schemas/EtatCreneau"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Demande": {
+        "required": [
+          "creneau"
+        ],
+        "type": "object",
+        "properties": {
+          "creneau": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Entree": {
+        "required": [
+          "identifiant",
+          "mot_de_passe"
+        ],
+        "type": "object",
+        "properties": {
+          "identifiant": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "mot_de_passe": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntreeMenu": {
+        "required": [
+          "titre",
+          "chemin",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "titre": {
+            "type": "string"
+          },
+          "chemin": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "EtatCreneau": {
+        "enum": [
+          "libre",
+          "réservé",
+          "réservé par moi"
+        ],
+        "type": "string"
+      },
+      "EtatReservation": {
+        "enum": [
+          "réservé par moi"
+        ],
+        "type": "string"
+      },
+      "Personne": {
+        "required": [
+          "identifiant"
+        ],
+        "type": "object",
+        "properties": {
+          "identifiant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProblemDetails": {
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "urn:studio:identification",
+              "urn:studio:interdit",
+              "urn:studio:introuvable",
+              "urn:studio:occupe",
+              "urn:studio:commence",
+              "urn:studio:invalide",
+              "urn:studio:trop-de-tentatives",
+              "urn:studio:erreur-interne"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        }
+      },
+      "Reservation": {
+        "required": [
+          "creneau",
+          "etat"
+        ],
+        "type": "object",
+        "properties": {
+          "creneau": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "etat": {
+            "$ref": "#/components/schemas/EtatReservation"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Session": {
+        "required": [
+          "jeton",
+          "personne",
+          "menu",
+          "chemins"
+        ],
+        "type": "object",
+        "properties": {
+          "jeton": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "personne": {
+            "$ref": "#/components/schemas/Personne"
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntreeMenu"
+            }
+          },
+          "chemins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "JetonStudio": {
+        "type": "http",
+        "description": "Jeton personnel opaque délivré par entrer.",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "security": [
+    {
+      "JetonStudio": [ ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "Api"
+    }
+  ]
+}
