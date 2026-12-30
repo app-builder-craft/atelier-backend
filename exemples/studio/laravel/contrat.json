@@ -152,6 +152,16 @@
                             }
                         }
                     },
+                    "413": {
+                        "description": "Corps trop volumineux.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "Corps absent, illisible ou non conforme.",
                         "content": {
@@ -276,6 +286,16 @@
                                 "schema": {
                                     "type": "string",
                                     "const": "Bearer"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Corps trop volumineux.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Probleme"
                                 }
                             }
                         }
