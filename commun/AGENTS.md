@@ -4,7 +4,7 @@ Enregistre d’abord le dépôt livré tel quel avec `git add . && git commit -m
 
 ## Écrire ses attentes
 
-La demande tient en une phrase du propriétaire. Ajoute une ligne par exemple dans `attentes/ATTENTES.md`. Donne un identifiant stable, l’acteur, son client, l’état initial, l’appel exact, la réponse et l’effet en base. Écris autant de cas interdits que permis, avec au moins un refus pour une personne connectée sans le droit de chaque action. Nomme chaque opération publique et son exemple dans la section prévue.
+Pars du besoin complet que le propriétaire a confirmé, jamais d’une phrase isolée. Ajoute une ligne par exemple dans `attentes/ATTENTES.md`. Donne un identifiant stable, l’acteur, son client, l’état initial, l’appel exact, la réponse et l’effet en base. Écris autant de cas interdits que permis, avec au moins un refus pour une personne connectée sans le droit de chaque action. Nomme chaque opération publique et son exemple dans la section prévue.
 
 Le propriétaire relit une page, `attentes/A-RELIRE.md`, sans mot technique : ce que chacun peut faire, ce qui est toujours refusé, qui connaît quoi, et ce que **personne** ne pourra faire depuis l’application. Ce que l’application fait, c’est lui qui le décide. Quand son besoin ne dit pas un point qui change son usage, montre-lui le choix avec ta recommandation, au lieu de trancher en silence.
 
