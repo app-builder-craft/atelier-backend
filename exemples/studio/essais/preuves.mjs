@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { once } from 'node:events'
 import { dirname, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -85,7 +85,34 @@ function demande(methode, chemin, corps, jeton) {
   return { methode, chemin, headers, body: typeof corps === 'string' ? corps : JSON.stringify(corps) }
 }
 
+// Un service peut refuser un corps démesuré sans le lire, puis fermer la connexion : envoyé d'un bloc,
+// ce corps ferait perdre la réponse. Il part donc par morceaux, et s'arrête dès qu'elle arrive.
+async function appelDemesure(adresse, { methode, chemin, headers, body }) {
+  const octets = Buffer.from(body)
+  const envoi = request(adresse + chemin, {
+    method: methode, headers: { ...headers, 'content-length': octets.length }, signal: AbortSignal.timeout(11000),
+  })
+  envoi.on('error', () => {}) // Une coupure avant la réponse est signalée par once.
+  let recue = false
+  const reponse = once(envoi, 'response').finally(() => { recue = true })
+  reponse.catch(() => {})
+  envoi.flushHeaders()
+  await Promise.race([reponse.catch(() => {}), attendre(300)])
+  for (let i = 0; i < octets.length && !recue; i += 65536) {
+    envoi.write(octets.subarray(i, i + 65536))
+    await attendre(1)
+  }
+  if (!recue) envoi.end()
+  const [r] = await reponse
+  const recus = []
+  for await (const morceau of r) recus.push(morceau)
+  envoi.destroy()
+  const corps = Buffer.concat(recus)
+  return { statut: r.statusCode, headers: new Headers(r.headers), octets: corps, texte: corps.toString('utf8') }
+}
+
 async function appel(adresse, { methode, chemin, headers, body }) {
+  if (body?.length > 1024 * 1024) return appelDemesure(adresse, { methode, chemin, headers, body })
   const r = await fetch(adresse + chemin, {
     method: methode, headers, body, redirect: 'manual', signal: AbortSignal.timeout(11000),
   })
@@ -182,7 +209,7 @@ class Studio {
   }
   probleme(reponse, appel, statut, type, categorie) {
     const corps = verifier(reponse, appel, statut, 'application/problem+json', categorie)
-    egal(corps.type, 'urn:studio:' + type, 'type du problème', categorie)
+    egal(corps.type, 'urn:studio:' + (type[reponse.statut] ?? type), 'type du problème', categorie)
     egal(corps.status, reponse.statut, 'status du problème', categorie)
     if (reponse.statut === 401) {
       exige(/^Bearer(?:\s|$)/i.test(reponse.headers.get('www-authenticate') ?? ''), 'WWW-Authenticate Bearer', categorie)

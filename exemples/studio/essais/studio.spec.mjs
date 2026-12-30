@@ -5,6 +5,7 @@ import {
 
 const { entrer, lister, reserver, corpsReservation, sortir } = requete
 const nord = 'nord-proche', sud = 'sud-proche'
+const enorme = 'a'.repeat(32 * 1024 * 1024)
 
 
 async function cinqEchecs(studio, nom = 'nora') {
@@ -92,6 +93,10 @@ test('C15 Limiter également les tentatives sur un identifiant absent', async ({
 })
 test('C16 Refuser un champ de confirmation ajouté à la connexion', ({ studio }) =>
   studio.refus(entrer({ ...entree('nora'), identifiant_confirmation: 'bis' }), 422, 'invalide'))
+test('C17 Un caractère nul dans l’identifiant donne un refus ordinaire', ({ studio }) =>
+  studio.refus(entrer({ ...entree('nora'), identifiant: 'nora\0' }), [401, 422], { 401: 'identification', 422: 'invalide' }))
+test('C18 Refuser une demande de connexion démesurée', ({ studio }) =>
+  studio.refus(entrer({ ...entree('nora'), mot_de_passe: enorme }), 413, 'invalide'))
 test('D01 Révoquer uniquement le jeton a, garder b et la session de Noe', async ({ studio }) => {
   const { a, b, noe } = await deconnexion(studio)
   await studio.refus(lister(a), 401, 'identification')
@@ -252,6 +257,10 @@ test('V09 Refuser un champ que la pile réserve à son usage', async ({ studio }
     await studio.refus(corpsReservation(a, { creneau: nord, [champ]: 'abc' }), 422, 'invalide')
   }
 })
+test('V10 Un caractère nul dans le créneau donne un refus ordinaire', async ({ studio }) =>
+  studio.refus(reserver(await studio.entrer('nora'), nord + '\0'), [404, 422], { 404: 'introuvable', 422: 'invalide' }))
+test('V11 Refuser une réservation démesurée', async ({ studio }) =>
+  studio.refus(reserver(await studio.entrer('nora'), enorme), 413, 'invalide'))
 test('T01 Refuser un créneau qui a déjà commencé', async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nora'), 'nord-passe'), 409, 'commence'))
 // T02 compare deux instants égaux dans un essai interne de chaque pile.
