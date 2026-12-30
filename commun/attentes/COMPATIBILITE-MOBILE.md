@@ -1,11 +1,36 @@
-# Contrats des applications mobiles en service
+# Les applications mobiles encore en service
 
-À chaque publication mobile, la personne qui publie ouvre une PR de contrôle avec l'export `contrat.json` autonome qui a servi à fabriquer et éprouver cette version. Déposer une copie exacte dans `attentes/en-service/`, avec la plateforme et le numéro de build dans le nom, par exemple `android-104.json`. Si plusieurs builds utilisent le même contrat, un fichier commun suffit quand la PR répertorie les builds couverts. Le garder tant que l'un de ces builds est pris en charge. Archiver les scénarios HTTP du comportement dont ces builds dépendent dans les essais du service.
+Un site web change le même jour que le service. Un téléphone peut garder une ancienne version pendant des mois. Ce dossier protège ces versions : une PR qui en casserait une est refusée.
 
-Verify compare chaque contrat mobile à l'export actuel avec oasdiff. Il vérifie aussi que le code reproduit cet export et que celui-ci respecte le contrat prévu. Une rupture bloque Verify et le message indique le fichier de la version. Les ajouts de champs de réponse et de valeurs d'énumération sont signalés. Le moteur généré ignore les clés supplémentaires et lit les énumérations ordinaires comme des chaînes. Éprouver le comportement s'il dépend des valeurs elles-mêmes, d'un droit, d'un refus ou de la liste reçue. Un dossier absent ou vide convient à un service sans application publiée.
+Un service sans application publiée n'a rien à faire : le dossier `en-service/` peut ne pas exister.
 
-Utiliser les essais HTTP existants pour garder les garanties d'un ancien appel. Couvrir un accès autorisé avec les droits déjà distribués, le couple statut et `type` qui pilote l'écran, la limite observable, et la liste complète dans l'ordre attendu pour une requête sans nouveau paramètre. Un changement de description OpenAPI peut laisser le comportement sans protection. Garder les assertions de l'ancien appel jusqu'à la fin du support correspondant.
+## À chaque publication mobile
 
-Un contrat publié reste figé. Sa protection couvre aussi ses opérations marquées brouillon ou dépréciées, même après la date `x-sunset`. La garde refuse sa réécriture et demande une PR dédiée pour tout retrait. Le propriétaire approuve cette PR et consigne la version, la période observée, les versions inconnues, la date et le motif de l'arrêt. Lier cette décision à la PR de service qui retire l'ancien comportement après fusion. Rendre Garde et Verify obligatoires sur une branche à jour pour inclure les publications récentes. Réserver la revue du dossier des contrats et des essais au propriétaire ou à son délégataire. [Protection de branche GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches), [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+1. Ouvre une PR qui contient une seule chose : une copie exacte du `contrat.json` avec lequel cette version a été construite et essayée.
+2. Range-la dans `attentes/en-service/`, avec la plateforme et le numéro de build : `android-104.json`. Un seul fichier suffit pour plusieurs builds au même contrat, si la PR les nomme.
+3. Garde dans `essais/` au moins un essai HTTP pour chaque comportement dont cette version dépend.
 
-Dans un projet complet situé dans un seul dépôt, placer les workflows dans le `.github/workflows/` de la racine Git. Pour un backend dans `app/backend`, régler `SERVICE: app/backend` dans Garde, les chemins `uses: ./app/backend/.github/actions/…` dans Verify et les deux entrées `service: app/backend`. Garder les contrats et les essais dans le backend.
+Ce fichier ne se modifie plus jamais. La garde refuse de le réécrire.
+
+## Ce qui est vu, et ce qui ne l'est pas
+
+| Changement dans le service | Vu par |
+|---|---|
+| Champ retiré, renommé, devenu obligatoire ou devenu facultatif en réponse | la comparaison des contrats |
+| Nouveau droit exigé, droit renommé, statut de refus changé, taille plus stricte | la comparaison des contrats |
+| Champ ajouté en réponse, nouvelle valeur possible | un avertissement : le moteur mobile les accepte, vérifie l'écran qui en dépend |
+| Liste coupée en pages, ordre changé, moins d'essais de connexion permis, motif de refus changé sans être décrit | **seulement tes essais HTTP** |
+
+## Changer quand même, en trois temps
+
+1. **Ajoute.** Le service accepte et rend l'ancien et le nouveau.
+2. **Fais migrer.** Publie la nouvelle application, qui n'utilise plus l'ancien. Enregistre son contrat.
+3. **Retire.** Une PR à part supprime le contrat de l'ancienne version. Le service change ensuite, dans une autre PR.
+
+## Arrêter de servir une ancienne version
+
+C'est une décision du propriétaire, jamais une façon de repasser au vert. La PR de retrait dit la version, l'usage encore observé, ce que l'on ignore, la date et la raison. Une date écrite dans le contrat ne suffit pas : la protection dure jusqu'au retrait du fichier.
+
+## Dans un projet complet
+
+Les contrôles GitHub vivent à la racine du dépôt. Pour un service dans `apps/backend`, indique ce chemin aux trois endroits prévus : `SERVICE` dans Garde, `uses` et `service` dans Verify.
