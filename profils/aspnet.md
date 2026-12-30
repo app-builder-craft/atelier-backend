@@ -4,6 +4,8 @@
 
 Lis `dotnet --list-runtimes`, le TFM et `dotnet list package`. Sur Microsoft Learn, sélectionne la version du TFM et demande `Accept: text/markdown` sur la même URL. Vérifie une signature au tag du runtime ou du paquet installé. [Minimal APIs .NET 11](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-11.0), [source ASP.NET Core v11.0.1](https://raw.githubusercontent.com/dotnet/aspnetcore/v11.0.1/src/Http/Routing/src/Builder/EndpointRouteBuilderExtensions.cs), [Npgsql v11.0.0](https://github.com/npgsql/npgsql/tree/v11.0.0).
 
+Garde le plafond JSON de 30 000 000 octets. Sur le seul point d’entrée du fichier, fixe `IHttpMaxRequestBodySizeFeature.MaxRequestBodySize` avant la lecture du corps. [Kestrel](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/options?view=aspnetcore-11.0#maximum-request-body-size)
+
 Partir de `dotnet new web` dans un projet `net11.0`. Déclarer les Minimal APIs avec des DTO et des `TypedResults`. Créer la solution avec `dotnet new sln`. Pour PostgreSQL, enregistrer un `NpgsqlDataSource` et garder les migrations et les transactions en SQL quand le modèle tient en quelques tables.
 
 ASP.NET Core fournit les politiques d’autorisation, `ProblemDetails` et les limiteurs. Une politique de repli authentifiée ferme les routes. Marquer explicitement les opérations publiques et appliquer une politique à chaque action qui exige un droit. Pour des jetons opaques, le gestionnaire du schéma Bearer peut relire la session et le droit courant en base. Les limiteurs natifs comptent les demandes. Un quota d’échecs de connexion requiert le résultat de l’identification et une fenêtre par identifiant.

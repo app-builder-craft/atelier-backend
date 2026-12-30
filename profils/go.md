@@ -4,6 +4,8 @@
 
 Lis `go version` et `go list -m all`. `go doc net/http.ServeMux` donne le texte du SDK local et `go doc github.com/danielgtaylor/huma/v2.Operation` celui du module résolu. Sur le web, ajoute la version au chemin du paquet. Exemples [net/http](https://pkg.go.dev/net/http@go1.27.5), [Huma](https://pkg.go.dev/github.com/danielgtaylor/huma/v2@v2.41.0), [pgx](https://pkg.go.dev/github.com/jackc/pgx/v5@v5.14.1).
 
+Garde le plafond JSON Huma de 1 Mio. Pour un fichier, fixe `MaxBodyBytes` sur la `huma.Operation` qui le reçoit, y compris en multipart. [Huma](https://pkg.go.dev/github.com/danielgtaylor/huma/v2@v2.41.0#Operation)
+
 Créer le module avec `go mod init`, puis partir de `net/http`, `context`, `database/sql` et `testing`. Avec PostgreSQL, utiliser l’adaptateur `pgx/v5/stdlib`. Garder les migrations dans des fichiers SQL. Utiliser `BeginTx` avec le contexte de la requête et `defer tx.Rollback()`. Vérifier les reprises et la concurrence sur PostgreSQL.
 
 Quand l’OpenAPI et la validation des corps sont demandés, Huma et son adaptateur `humago` réutilisent les structs des opérations. Huma infère les formes JSON, les champs requis et les statuts de succès. Les tags ajoutent les contraintes comme les énumérations. Une liste de statuts d’erreur active la génération de leurs schémas et ajoute automatiquement 422 pour les opérations avec corps, ainsi que 500. Exporter l’objet OpenAPI directement avec `json.Encoder`.

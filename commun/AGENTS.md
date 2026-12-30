@@ -19,6 +19,7 @@ Pour chaque ajout, ouvre trois PR.
 - Ferme les routes par défaut. Nomme toute opération publique ou ouverte à toute session dans les attentes, avec son exemple. Déclare chaque droit dans le contrat prévu (`security: [{ Jeton: ['/page#action'] }]`), sous le nom lu dans le menu. Prends la première page si l’action apparaît sur plusieurs pages. Prouve un succès et un refus `interdit` (403) avec session valide pour chaque droit. A07 compare routes et droits.
 - Vérifie dans cet ordre la session (401), le droit courant pour l’action (403), puis l’appartenance de la cible au client (404). Tire la personne et son client de la session. Filtre aussi les listes. Voir une liste ne donne aucun droit d’agir. Le service fournit le menu et protège l’action, même sans relais ni écran.
 - Refuse les champs inconnus à tous les niveaux (422). Les refus suivent RFC 9457 (`application/problem+json`), avec un `type` traduisible et sans détail interne.
+- Garde le plafond JSON de la pile. Règle la taille des fichiers sur l’opération qui les reçoit, selon le besoin et le profil.
 - Limite les tentatives de connexion. Les sessions expirent et se révoquent.
 - Lis [Écrire une opération](.agents/skills/ecrire-operation/SKILL.md).
 

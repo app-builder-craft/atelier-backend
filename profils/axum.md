@@ -4,6 +4,8 @@
 
 Lis `rustc --version`, `cargo tree --locked` et `Cargo.lock`. Ouvre les pages docs.rs aux versions résolues ou leurs liens **Source** pour les commentaires rustdoc. Lis la [bibliothèque standard au tag de rustc](https://doc.rust-lang.org/1.101.0/std/) ou `rustup doc --std`. Pour Axum, le [Markdown officiel des extracteurs](https://raw.githubusercontent.com/tokio-rs/axum/axum-v0.8.9/axum/src/docs/extract.md) est au tag `axum-v<version>`.
 
+Garde le plafond JSON de 2 Mio. Applique `DefaultBodyLimit::max(octets)` à la seule route du fichier, avec un extracteur qui respecte cette limite. [Axum](https://docs.rs/axum/0.8.9/axum/extract/struct.DefaultBodyLimit.html)
+
 ## Requêtes et réponses
 
 Axum 0.8 exécute les extracteurs de gauche à droite. Placer les contrôles
