@@ -7,7 +7,7 @@ permissions:
 jobs:
   portee:
     name: Services concernés
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       piles: ${{ steps.calcul.outputs.piles }}
@@ -58,7 +58,7 @@ jobs:
         pile: ${{ fromJSON(needs.portee.outputs.piles) }}
         forme: [base, studio]
     name: ${{ matrix.pile }} · ${{ matrix.forme }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,7 +83,7 @@ jobs:
   verify:
     needs: [portee, services]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Exiger chaque service concerné
