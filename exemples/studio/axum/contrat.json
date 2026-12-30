@@ -1,0 +1,528 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Studio des lucioles",
+    "description": "Service fictif de créneaux de 30 minutes. Les débuts sont en UTC (Z). Les paramètres de requête sont ignorés. Les corps JSON de requête sont fermés. Les listes et en-têtes préservent l’identité du titulaire et la confidentialité des données des autres clients.",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "https://studio-lucioles.example"
+    }
+  ],
+  "paths": {
+    "/creneaux": {
+      "get": {
+        "summary": "Liste les créneaux futurs du seul client de la session.",
+        "description": "Accessible au lecteur. Les paramètres de requête sont ignorés.",
+        "operationId": "lister",
+        "responses": {
+          "200": {
+            "description": "Liste éventuellement vide, ordonnée par début.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Creneau"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session absente, inconnue, expirée ou révoquée.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bearer"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservations": {
+      "post": {
+        "summary": "Réserve un créneau ou retrouve sa propre réservation.",
+        "description": "Vérifie la session, le droit actuel, le corps puis le client du créneau.\nLa reprise personnelle reste permise après le début. Réservation et trace\nsont enregistrées dans la même transaction.",
+        "operationId": "reserver",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Demande"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Même confirmation à la réservation et à la reprise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reservation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps absent ou illisible.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session absente, inconnue, expirée ou révoquée.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bearer"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Droit de réserver absent.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Créneau absent ou hors client.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Début atteint (urn:studio:commence) ou créneau futur occupé par autrui (urn:studio:occupe).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corps supérieur à 2 Mio.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corps JSON non conforme.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne. Les écritures de la transaction sont atomiques.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions": {
+      "post": {
+        "summary": "Ouvre une session personnelle sans prolongation (une heure par défaut).",
+        "description": "Cinq échecs en une minute limitent l’identifiant, même inconnu.\nLes autres identifiants et les sessions ouvertes restent utilisables.",
+        "operationId": "entrer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session avec les seules actions permises.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps absent ou illisible.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identifiants incorrects ou inconnus.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bearer"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corps supérieur à 2 Mio.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Corps JSON non conforme.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite atteinte pour cet identifiant.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Secondes avant la reprise."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
+      "delete": {
+        "summary": "Révoque uniquement la session présentée.",
+        "operationId": "sortir",
+        "responses": {
+          "204": {
+            "description": "Session révoquée, corps vide."
+          },
+          "401": {
+            "description": "Session absente, inconnue, expirée ou révoquée.",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Bearer"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Creneau": {
+        "type": "object",
+        "required": [
+          "creneau",
+          "debut",
+          "etat"
+        ],
+        "properties": {
+          "creneau": {
+            "type": "string",
+            "minLength": 1
+          },
+          "debut": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "etat": {
+            "$ref": "#/components/schemas/EtatCreneau"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Demande": {
+        "type": "object",
+        "required": [
+          "creneau"
+        ],
+        "properties": {
+          "creneau": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "Entree": {
+        "type": "object",
+        "required": [
+          "identifiant",
+          "mot_de_passe"
+        ],
+        "properties": {
+          "identifiant": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mot_de_passe": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntreeMenu": {
+        "type": "object",
+        "required": [
+          "titre",
+          "chemin",
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "chemin": {
+            "type": "string"
+          },
+          "titre": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EtatCreneau": {
+        "type": "string",
+        "enum": [
+          "libre",
+          "réservé",
+          "réservé par moi"
+        ]
+      },
+      "EtatReservation": {
+        "type": "string",
+        "enum": [
+          "réservé par moi"
+        ]
+      },
+      "Motif": {
+        "type": "string",
+        "enum": [
+          "urn:studio:identification",
+          "urn:studio:invalide",
+          "urn:studio:interdit",
+          "urn:studio:introuvable",
+          "urn:studio:occupe",
+          "urn:studio:commence",
+          "urn:studio:trop-de-tentatives",
+          "urn:studio:erreur-interne"
+        ]
+      },
+      "Personne": {
+        "type": "object",
+        "required": [
+          "identifiant"
+        ],
+        "properties": {
+          "identifiant": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "Probleme": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/Motif"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Reservation": {
+        "type": "object",
+        "required": [
+          "creneau",
+          "etat"
+        ],
+        "properties": {
+          "creneau": {
+            "type": "string",
+            "minLength": 1
+          },
+          "etat": {
+            "$ref": "#/components/schemas/EtatReservation"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "jeton",
+          "personne",
+          "menu",
+          "chemins"
+        ],
+        "properties": {
+          "chemins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "jeton": {
+            "type": "string",
+            "minLength": 1
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntreeMenu"
+            }
+          },
+          "personne": {
+            "$ref": "#/components/schemas/Personne"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "JetonStudio": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "security": [
+    {
+      "JetonStudio": []
+    }
+  ]
+}
