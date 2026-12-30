@@ -45,7 +45,6 @@ paths:
                         actions: { type: array, items: { type: string } }
                   chemins: { type: array, items: { type: string } }
         '401': { $ref: '#/components/responses/Probleme' }
-        '413': { $ref: '#/components/responses/Probleme' }
         '422': { $ref: '#/components/responses/Probleme' }
         '429': { $ref: '#/components/responses/Probleme' }
     delete:

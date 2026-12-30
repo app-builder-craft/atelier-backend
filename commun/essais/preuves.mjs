@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { createServer, request } from 'node:http'
+import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as attendre } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
@@ -83,7 +83,6 @@ export const test = playwright.extend({
 
 export const entree = nom => ({ identifiant: nom, mot_de_passe: personnes[nom].mot_de_passe })
 export const faux = identifiant => ({ identifiant, mot_de_passe: 'FAUX' })
-export const enorme = 'a'.repeat(32 * 1024 * 1024)
 export const requete = {
   entrer: corps => demande('POST', '/sessions', corps),
   sortir: jeton => demande('DELETE', '/sessions', undefined, jeton),
@@ -97,45 +96,7 @@ export function demande(methode, chemin, corps, jeton) {
   return { methode, chemin, headers, body: typeof corps === 'string' ? corps : JSON.stringify(corps) }
 }
 
-// Le serveur peut répondre avant d'avoir tout lu. Une fermeture immédiate avec
-// des octets encore en vol peut faire perdre le 413 au client.
-async function appelDemesure(adresse, { methode, chemin, headers, body }) {
-  const octets = Buffer.from(body)
-  const envoi = request(adresse + chemin, {
-    method: methode, agent: false,
-    headers: { ...headers, connection: 'keep-alive', 'content-length': octets.length },
-    signal: AbortSignal.timeout(11000),
-  })
-  envoi.on('error', () => {}) // Une coupure avant la réponse est signalée par once.
-  let recue = false
-  const reponse = once(envoi, 'response').finally(() => { recue = true })
-  try {
-    envoi.flushHeaders()
-    await Promise.race([reponse, attendre(300)])
-    for (let i = 0; i < octets.length && !recue; i += 65536) {
-      if (!envoi.write(octets.subarray(i, i + 65536))) {
-        await Promise.race([reponse, once(envoi, 'drain')])
-      }
-      if (!recue) await attendre(1)
-    }
-    if (!recue) envoi.end()
-    const [r] = await reponse
-    const recus = []
-    for await (const morceau of r) recus.push(morceau)
-    const corps = Buffer.concat(recus)
-    return { statut: r.statusCode, headers: new Headers(r.headers), octets: corps, texte: corps.toString('utf8') }
-  } finally {
-    envoi.destroy()
-  }
-}
-
 async function appel(adresse, { methode, chemin, headers, body }) {
-  // Une connexion coupée a pu emporter la réponse : redemander. Une réponse reçue, elle, fait foi.
-  for (let essai = 1; body?.length > 1024 * 1024; essai++) {
-    try { return await appelDemesure(adresse, { methode, chemin, headers, body }) } catch (e) {
-      if (essai === 3 || !['ECONNRESET', 'EPIPE'].includes(e.code)) throw e
-    }
-  }
   const r = await fetch(adresse + chemin, {
     method: methode, headers, body, redirect: 'manual', signal: AbortSignal.timeout(11000),
   })

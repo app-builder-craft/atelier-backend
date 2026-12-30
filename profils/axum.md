@@ -1,5 +1,9 @@
 # Axum
 
+## Documentation installée
+
+Lis `rustc --version`, `cargo tree --locked` et `Cargo.lock`. Ouvre les pages docs.rs aux versions résolues ou leurs liens **Source** pour les commentaires rustdoc. Lis la [bibliothèque standard au tag de rustc](https://doc.rust-lang.org/1.101.0/std/) ou `rustup doc --std`. Pour Axum, le [Markdown officiel des extracteurs](https://raw.githubusercontent.com/tokio-rs/axum/axum-v0.8.9/axum/src/docs/extract.md) est au tag `axum-v<version>`.
+
 ## Requêtes et réponses
 
 Axum 0.8 exécute les extracteurs de gauche à droite. Placer les contrôles
@@ -11,7 +15,7 @@ produit un 200 vide. Axum sert `HEAD` avec `GET`.
 Utiliser `http::Path` et `ObjetJson` de la base pour bénéficier des refus
 communs. Le contrôle d’objet et `#[serde(deny_unknown_fields)]` s’appliquent
 aussi aux champs imbriqués typés avec `ObjetJson<T>`.
-[Exemple complet](../bases/axum/README.md#modifier-une-cible)
+L’exemple « Modifier une cible » est dans le README de la base.
 
 ## Contrat
 
@@ -25,18 +29,13 @@ fichier temporaire et comparer au contrat publié.
 
 ## Tokio et PostgreSQL
 
-[`PgConnectOptions::new()`](https://docs.rs/sqlx/latest/sqlx/postgres/struct.PgConnectOptions.html)
+[`PgConnectOptions::new()`](https://docs.rs/sqlx/0.9.1/sqlx/postgres/struct.PgConnectOptions.html)
 lit notamment `PGHOST`, `PGPORT`, `PGUSER` et `PGDATABASE`. Un chemin
 absolu dans `PGHOST` désigne le dossier du socket Unix.
 
 Pour un calcul coûteux comme la vérification d’un mot de passe, rendre la
-connexion au pool avant de lancer [`spawn_blocking`](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html).
+connexion au pool avant de lancer [`spawn_blocking`](https://docs.rs/tokio/1.55.1/tokio/task/fn.spawn_blocking.html).
 Borner les calculs simultanés avec un sémaphore et garder le permis dans
 la tâche bloquante, qui peut survivre à l’annulation de la requête.
 
-Si une décision dépend de l’état ou de l’heure après une attente,
-relire cet état sous verrou dans la transaction et consulter
-`clock_timestamp()` une fois le verrou obtenu. `now()` indique l’heure
-du début de transaction. Pour prouver la concurrence, observer les
-blocages entre connexions avec `pg_blocking_pids`.
-[Horloge PostgreSQL](https://www.postgresql.org/docs/16/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT)
+Pour une dépréciation consentie, utilise `#[expect(deprecated, reason = "...")]` sur la plus petite portée possible.

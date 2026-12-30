@@ -1,8 +1,12 @@
 # Profil Laravel
 
-Pour un service, pars de [`bases/laravel`](../bases/laravel/README.md). Ce qui suit dit comment elle a été créée, et ce qui trompe.
+## Documentation installée
 
-Crée d'abord le projet, puis lis les aides que Laravel Boost y installe (`AGENTS.md` et ses compétences). Ensuite `php artisan help <commande>`, et le code sous `vendor/` en cas de doute. Retire Boost et ce qui ne sert pas avant la remise.
+Lis `php --version`, `composer show` et `composer.lock`. Prends la branche de documentation correspondant à la majeure installée, puis vérifie l’API au tag exact ou dans `vendor/`. Lis aussi `php artisan help <commande>`. [Requêtes Laravel 13 en Markdown](https://raw.githubusercontent.com/laravel/docs/refs/heads/13.x/requests.md), [source Laravel v13.49.0](https://raw.githubusercontent.com/laravel/framework/v13.49.0/src/Illuminate/Http/Request.php), [Sanctum v4.5.0](https://raw.githubusercontent.com/laravel/sanctum/v4.5.0/src/Guard.php), [Scramble v0.13.55](https://raw.githubusercontent.com/dedoc/scramble/v0.13.55/README.md).
+
+Pour un service, pars du README de la base. Ce qui suit dit comment elle a été créée, et ce qui trompe.
+
+Crée d'abord le projet, puis lis les aides que Laravel Boost y installe (`AGENTS.md` et ses compétences). Retire Boost et ce qui ne sert pas avant la remise.
 
 ## Créer
 
@@ -34,7 +38,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 | Écritures liées | `DB::transaction` et contrainte unique dans la migration |
 | Connexion limitée | `RateLimiter` et middleware `throttle` |
 | OpenAPI | Scramble, `php artisan scramble:export --fail-on-unknown` |
-| Contrôles | Pint, Larastan, PHPUnit, `composer audit` |
+| Contrôles | Pint, Larastan avec [les règles de dépréciation PHPStan](https://github.com/phpstan/phpstan-deprecation-rules), PHPUnit, `composer audit` |
 
 ## Ce qui trompe
 
@@ -47,13 +51,13 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 - `failOnUnknownFields()` laisse passer `_token`, `_method` et tout champ `*_confirmation`, et un Form Request mélange le corps et l'adresse. La base valide le JSON seul et vérifie les clés imbriquées avec les règles développées par Laravel.
 - Le format de date par défaut perd les fractions de seconde. Écris-le quand un début ou une échéance compte.
 - Une relation chargée part dans la réponse d'un modèle sérialisé.
-- `TrimStrings` retire les espaces autour des chaînes et `ConvertEmptyStringsToNull` change `""` en `null`. Seuls `password`, `current_password` et `password_confirmation` échappent au premier. Un mot de passe sous un autre nom se déclare avec `TrimStrings::except()`.
+- La base garde les chaînes saisies. Les middlewares Laravel `TrimStrings` et `ConvertEmptyStringsToNull` les transformeraient avant le métier.
 - `php artisan test` appelle l'application **sans serveur** et vise SQLite en mémoire par défaut. Vise PostgreSQL.
 - PHP écrit ses propres avertissements dans la réponse, avec un statut 200, si `display_errors` est allumé : une demande trop grosse semble alors réussir. Éteins `display_errors` et `display_startup_errors`, comme dans `php.ini-production`.
 - `APP_DEBUG=true` montre le SQL et les chemins dans les erreurs JSON. Prouve les refus avec `APP_DEBUG=false`.
 - Dans PostgreSQL, une erreur d'unicité rend la transaction inutilisable. Relis **après** l'avoir annulée.
 - Scramble ne documente la protection que si `security_strategy` est réglé, a besoin de la base migrée, et **ne devine pas** les refus que tu mets en forme toi-même ni ceux d'une transaction. Déclare-les, puis prouve la description : chaque réponse réelle est comparée au contrat exporté.
 - Scramble décrit un tableau écrit en dur comme une suite figée (`prefixItems`, `const`), que l'écran ne sait pas lire. Déclare sa forme juste au-dessus : `/** @var list<array{titre: string, chemin: string}> */`.
-- Une vérification de mot de passe prend près d'une demi-seconde, exprès. `BCRYPT_ROUNDS=4` dans les essais seulement.
-- Pour observer deux verrous, interroge `pg_stat_activity` depuis une troisième connexion.
 - Larastan demande souvent plus de mémoire : `--memory-limit=512M`.
+
+Pour une dépréciation consentie, place `@phpstan-ignore` avec l’identifiant exact et la raison entre parenthèses à l’appel. [PHPStan](https://phpstan.org/user-guide/ignoring-errors)

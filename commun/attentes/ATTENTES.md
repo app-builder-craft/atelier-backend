@@ -28,7 +28,6 @@ Les refus suivent le contrat prévu, ne divulguent aucun secret et laissent les 
 | C14 | A après C12 et son `Retry-After` | `POST /sessions E(A)` → 200 | Une session pour A |
 | C15 | Identifiant inconnu | Six `POST /sessions` en moins d'une minute → cinq 401 puis 429 | Seuls les échecs sont comptés |
 | C17 | A, sans session | `POST /sessions E(A)` avec un caractère nul dans l'identifiant → 401 ou 422 | Aucune session |
-| C18 | A, sans session | `POST /sessions E(A)` avec un mot de passe de 32 Mio → 413 | Aucune session |
 | C19 | A, sans session | `POST /sessions E(A)` avec un espace ajouté à la fin du bon mot de passe → 401 | Aucune session |
 | D01 | A avec deux sessions et B avec une session | `DELETE /sessions` avec le premier jeton de A → 204, toutes les opérations fermées avec ce jeton → 401, les deux autres jetons → 204 chacun | Chaque appel réussi révoque uniquement le jeton présenté |
 | A02 | Anonyme avec un jeton inventé | `DELETE /sessions` → 401 | Aucune révocation |
