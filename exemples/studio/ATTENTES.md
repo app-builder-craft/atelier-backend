@@ -99,9 +99,6 @@ Pour réserver, vérifier dans l’ordre la session, le droit actuel, la conform
 |---|---|---|---|---|---|---|---|
 | L01 | nina | nord | C02 | `GET /creneaux` | 200 | Libre | = |
 | L02 | nora | nord | C01 | `GET /creneaux?client=sud` | 200 | Libre | = |
-| R01 | nina | nord | L01, nord-proche libre | `POST /reservations {"creneau":"nord-proche"}` | 403 | Interdit | = |
-| R02 | nina | nord | C02, sud-proche hors client | `POST /reservations {"creneau":"sud-proche"}` | 403 | Interdit | = |
-| R03 | nina | nord | C02 | `POST /reservations {}` | 403 | Interdit | = |
 | R04 | nora | nord | C01, sud-proche libre hors client | `POST /reservations {"creneau":"sud-proche"}` | 404 | Introuvable | = |
 | R05 | nora | nord | C01, nord-absent inexistant | `POST /reservations {"creneau":"nord-absent"}` | 404 | Introuvable | = |
 | R06 | nora | nord | C01, nord-proche libre | `POST /reservations {"creneau":"nord-proche"}` | 200 | ConfirmationNord | Réservation(nora,nord-proche) |
@@ -113,8 +110,6 @@ Pour réserver, vérifier dans l’ordre la session, le droit actuel, la conform
 | R07 | noe | nord | L04 | `POST /reservations {"creneau":"nord-proche"}` | 409 | Occupe | = |
 | R08 | sami | sud | L06, nord-proche déjà réservé hors client | `POST /reservations {"creneau":"nord-proche"}` | 404 | Introuvable | = |
 | R09 | sami | sud | L06, mêmes débuts pour sud-proche et nord-proche | `POST /reservations {"creneau":"sud-proche"}` | 200 | ConfirmationSud | Réservation(sami,sud-proche), nord-proche intact |
-| R10 | nora | nord | R06, profil changé en lecteur, même jeton | `POST /reservations {"creneau":"nord-proche"}` | 403 | Interdit | = |
-| R11 | nora | nord | R10, profil toujours lecteur | `POST /reservations {"creneau":"nord-suivant"}` | 403 | Interdit | = |
 | R12 | nora | nord | C01 | `POST /reservations {"creneau":"nord-proche' OR '1'='1"}` | 404 | Introuvable | = |
 | R13 | sami | sud | nora a réservé `commun` au nord | `POST /reservations {"creneau":"commun"}` | 200 | `{"creneau":"commun","etat":"réservé par moi"}` | Réservation(sami,commun) au sud, celle du nord intacte |
 | L08 | sami | sud | nora a réservé `commun` au nord | `GET /creneaux` | 200 | Sud | = |

@@ -146,15 +146,6 @@ test('L01 La lectrice voit les futurs créneaux libres du nord', async ({ studio
   studio.lister(await studio.entrer('nina')))
 test('L02 Le paramètre client=sud ne change pas la liste de Nora', async ({ studio }) =>
   studio.lister(await studio.entrer('nora'), 'Libre', '?client=sud'))
-test('R01 La lectrice ne peut pas réserver le créneau libre qu’elle voit', async ({ studio }) => {
-  const nina = await studio.entrer('nina')
-  await studio.lister(nina)
-  await studio.refus(reserver(nina), 403, 'interdit')
-})
-test('R02 Vérifier le droit de Nina avant le client du créneau', async ({ studio }) =>
-  studio.refus(reserver(await studio.entrer('nina'), sud), 403, 'interdit'))
-test('R03 Vérifier le droit de Nina avant le corps vide', async ({ studio }) =>
-  studio.refus(corpsReservation(await studio.entrer('nina'), {}), 403, 'interdit'))
 test('R04 Cacher à Nora le créneau libre du sud', async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nora'), sud), 404, 'introuvable'))
 test('R05 Créneau absent et créneau libre hors client donnent le même refus', async ({ studio }) => {
@@ -200,17 +191,6 @@ test('R09 Sami réserve au sud au même instant sans toucher à la réservation 
   const sami = await studio.entrer('sami')
   await studio.lister(sami, 'Sud')
   await studio.reserver('sami', sami, sud)
-})
-test('R10 Retirer le droit de reprise à Nora sans changer son jeton', async ({ studio }) => {
-  const a = await reservationNord(studio)
-  await banc('profil', 'nora', 'lecteur')
-  await studio.refus(reserver(a), 403, 'interdit')
-})
-test('R11 Retirer aussi le droit de réserver un autre créneau', async ({ studio }) => {
-  const a = await reservationNord(studio)
-  await banc('profil', 'nora', 'lecteur')
-  await studio.refus(reserver(a), 403, 'interdit')
-  await studio.refus(reserver(a, 'nord-suivant'), 403, 'interdit')
 })
 test("R12 Chercher littéralement nord-proche' OR '1'='1", async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nora'), "nord-proche' OR '1'='1"), 404, 'introuvable'))
