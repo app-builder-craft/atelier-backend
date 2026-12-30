@@ -6,6 +6,16 @@ Lis `rustc --version`, `cargo tree --locked` et `Cargo.lock`. Ouvre les pages do
 
 Garde le plafond JSON de 2 Mio. Applique `DefaultBodyLimit::max(octets)` à la seule route du fichier, avec un extracteur qui respecte cette limite. [Axum](https://docs.rs/axum/0.8.9/axum/extract/struct.DefaultBodyLimit.html)
 
+## Versions disponibles
+
+Depuis la racine du service, lance cette consultation en dehors de `./verifier`.
+
+```sh
+cargo update --dry-run || printf '%s\n' 'Consultation des versions indisponible.' >&2
+```
+
+Cargo liste les versions compatibles avec les contraintes de `Cargo.toml` sans écrire le verrou. Il peut aussi signaler une version disponible hors de ces contraintes. [Documentation](https://doc.rust-lang.org/cargo/commands/cargo-update.html)
+
 ## Requêtes et réponses
 
 Axum 0.8 exécute les extracteurs de gauche à droite. Placer les contrôles

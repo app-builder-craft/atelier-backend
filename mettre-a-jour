@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+refuser() { printf '%s\n' "$*" >&2; exit 1; }
+
+if [[ $# != 1 && ( $# != 2 || $2 != --appliquer ) ]]; then
+    refuser "Usage : $0 <service> [--appliquer]"
+fi
+
+atelier=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+service=$(cd -- "$1" && pwd -P)
+racine=$(git -C "$service" rev-parse --show-toplevel)
+prefixe=$(git -C "$service" rev-parse --show-prefix)
+git_service() { git -C "$racine" "$@"; }
+git_atelier() { git -C "$atelier" "$@"; }
+export GIT_OPTIONAL_LOCKS=0
+[[ $racine != "$(git_atelier rev-parse --show-toplevel)" ]] ||
+    refuser 'Indiquez un service dans un dépôt distinct de l’atelier.'
+debut=$(git_service rev-parse --verify HEAD)
+git_service symbolic-ref -q HEAD >/dev/null || refuser 'Placez le service sur une branche Git.'
+
+exiger_propre() {
+    local etat
+    for etat in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD sequencer rebase-merge rebase-apply; do
+        [[ ! -e $(git_service rev-parse --path-format=absolute --git-path "$etat") ]] ||
+            refuser 'Terminez ou annulez l’opération Git en cours dans le service.'
+    done
+    etat=$(git_service ls-files -v)
+    [[ ! $etat =~ (^|$'\n')[a-zS]\  ]] ||
+        refuser 'Rétablissez les chemins masqués dans l’index Git (assume-unchanged ou skip-worktree).'
+    etat=$(git_service status --porcelain --untracked-files=all --ignore-submodules=none)
+    [[ -z $etat ]] || refuser "Service avec du travail en cours. Commitez-le ou mettez-le de côté."
+}
+exiger_propre
+
+if origine=$(git_service show "$debut:${prefixe}.atelier-revision" 2>/dev/null); then
+    pile=$(git_service show "$debut:${prefixe}.atelier-pile" 2>/dev/null) ||
+        refuser 'Pile absente de .atelier-pile.'
+else
+    readme=$(git_service show "$debut:${prefixe}README.md" 2>/dev/null) ||
+        refuser 'Provenance absente du README du service.'
+    provenance=$(sed -n 's/^Pile : `\([a-z][a-z0-9-]*\)`. Révision de l’atelier : `\([0-9a-f]*\)`\.$/\1 \2/p' <<< "$readme")
+    [[ $provenance =~ ^([a-z][a-z0-9-]*)\ ([0-9a-f]+)$ ]] ||
+        refuser 'Provenance absente ou ambiguë. Consultez « Services existants » dans le README de l’atelier.'
+    pile=${BASH_REMATCH[1]} origine=${BASH_REMATCH[2]}
+fi
+[[ $pile =~ ^[a-z][a-z0-9-]*$ ]] || refuser "Pile inconnue : $pile."
+cible=$(git_atelier rev-parse HEAD)
+[[ $origine =~ ^[0-9a-f]+$ && ${#origine} == ${#cible} ]] &&
+    git_atelier cat-file -e "$origine^{commit}" 2>/dev/null &&
+    git_atelier merge-base --is-ancestor "$origine" "$cible" ||
+    refuser "Révision d’origine inconnue ou hors de l’historique de l’atelier : $origine."
+liste=$(git_atelier show "$cible:proprietaires")
+motifs=() roles=()
+while read -r role motif; do
+    case "$role" in ''|'#'*) continue ;; esac
+    motifs+=("$motif") roles+=("$role")
+done <<< "$liste"
+
+possesseur() {
+    local i
+    for i in "${!motifs[@]}"; do
+        if [[ $1 == ${motifs[i]} ]]; then
+            role=${roles[i]}
+            return
+        fi
+    done
+    refuser "Chemin sans propriétaire : $1"
+}
+
+# Deux arbres Git réduits aux chemins de l’atelier et aux chemins partagés.
+# L’aperçu construit les objets dans un dossier temporaire, hors du service.
+travail=$(mktemp -d)
+trap 'rm -rf -- "$travail"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir -p "$travail/objets/info"
+printf '%s\n' "$(git_service rev-parse --path-format=absolute --git-path objects)" \
+    "$(git_atelier rev-parse --path-format=absolute --git-path objects)" > "$travail/objets/info/alternates"
+bac() {
+    GIT_OBJECT_DIRECTORY="$travail/objets" GIT_INDEX_FILE="$travail/index" \
+        git_service -c core.hooksPath=/dev/null -c core.splitIndex=false "$@"
+}
+
+arbre() {
+    local revision=$1 entree chemin recente=non
+    if git_atelier cat-file -e "$revision:proprietaires" 2>/dev/null; then recente=oui; fi
+    bac read-tree --empty || return
+    git_atelier ls-tree -rz "$revision:bases/$pile" > "$travail/chemins" ||
+        refuser "Pile $pile absente de la révision $revision."
+    git_atelier ls-tree -rz "$revision:commun" >> "$travail/chemins" ||
+        refuser "Fichiers communs absents de la révision $revision."
+    {
+        while IFS= read -r -d '' entree; do
+            chemin=${entree#*$'\t'}
+            possesseur "$chemin"
+            [[ $role == service || $chemin == README.md ]] ||
+                printf '%s\t%s%s\0' "${entree%%$'\t'*}" "$prefixe" "$chemin"
+        done < "$travail/chemins"
+        # Les premiers creer.sh ne livraient pas encore le profil.
+        if [[ $recente == oui ]] || git_atelier grep -Fq 'profils/$pile.md' "$revision" -- creer.sh; then
+            printf '100644 blob %s\t%sPROFIL.md\0' \
+                "$(git_atelier rev-parse "$revision:profils/$pile.md")" "$prefixe"
+        fi
+        printf '100644 blob %s\t%sREADME.md\0' "$(
+            {
+                git_atelier show "$revision:bases/$pile/README.md"
+                printf '\n---\n\nPile : `%s`. Révision de l’atelier : `%s`.\n' "$pile" "$revision"
+            } | bac hash-object -w --stdin
+        )" "$prefixe"
+        if [[ $recente == oui ]]; then
+            printf '100644 blob %s\t%s.atelier-revision\0' \
+                "$(printf '%s\n' "$revision" | bac hash-object -w --stdin)" "$prefixe"
+            printf '100644 blob %s\t%s.atelier-pile\0' \
+                "$(printf '%s\n' "$pile" | bac hash-object -w --stdin)" "$prefixe"
+        fi
+    } | bac update-index -z --index-info
+    bac write-tree
+}
+
+avant=$(arbre "$origine")
+if [[ $origine != "$cible" ]]; then
+    apres=$(arbre "$cible")
+    printf 'Atelier %s → %s\n' "$origine" "$cible"
+    bac diff --name-status --find-renames "$avant" "$apres"
+fi
+
+# Une modification locale sur un fichier livré par l’atelier exige une décision.
+# Les ajouts propres au service n’apparaissent pas dans ce filtre Git.
+bac diff --name-only --no-renames --diff-filter=DMRT -z "$avant" "$debut" > "$travail/ecarts"
+blocage=0
+while IFS= read -r -d '' chemin; do
+    possesseur "${chemin#"$prefixe"}"
+    case "$role" in
+        atelier) printf 'Fichier atelier modifié dans le service : %q\n' "$chemin" >&2; blocage=1 ;;
+        partage)
+            if [[ $origine != "$cible" ]] &&
+                ! bac diff --quiet "$avant" "$apres" -- ":(literal)$chemin"; then
+                printf 'Modification du service à conserver par fusion : %q\n' "$chemin"
+            fi
+            ;;
+    esac
+done < "$travail/ecarts"
+[[ $blocage == 0 ]] || refuser 'Rétablissez ces fichiers depuis la révision d’origine après avoir sauvegardé vos retouches.'
+if [[ $origine == "$cible" ]]; then
+    printf 'Service déjà à jour (%s).\n' "$cible"
+    exit 0
+fi
+
+# Protéger aussi les fichiers ignorés par Git aux destinations entrantes.
+bac diff --name-only --no-renames --diff-filter=AMT -z "$avant" "$apres" > "$travail/entrants"
+while IFS= read -r -d '' chemin; do
+    possesseur "${chemin#"$prefixe"}"
+    if [[ -e $racine/$chemin || -L $racine/$chemin ]]; then
+        if [[ $(git_service cat-file -t "$debut:$chemin" 2>/dev/null || true) != blob ]] ||
+            { [[ $role == atelier ]] && ! bac cat-file -e "$avant:$chemin" 2>/dev/null; }; then
+            refuser "Chemin entrant déjà occupé dans le service : $chemin."
+        fi
+    fi
+    while [[ $chemin == */* ]]; do
+        chemin=${chemin%/*}
+        if [[ -L $racine/$chemin || (-e $racine/$chemin && ! -d $racine/$chemin) ]]; then
+            refuser "Parent d’un chemin entrant déjà occupé dans le service : $chemin."
+        fi
+    done
+done < "$travail/entrants"
+
+if [[ ${2:-} != --appliquer ]]; then
+    printf 'Pour appliquer ce plan, relancez avec --appliquer.\n'
+    exit 0
+fi
+
+# Le parent du commit importé fournit sa base à la fusion à trois du cherry-pick.
+base=$(bac commit-tree "$avant" -m "Base $pile $origine")
+mise_a_jour=$(bac commit-tree "$apres" -p "$base" -m "build: mettre à jour le service $pile" -m "Atelier : $origine → $cible")
+printf '%s\n' "$mise_a_jour" | bac pack-objects --stdout --revs | git_service unpack-objects -q
+
+exiger_propre
+[[ $(git_service rev-parse HEAD) == "$debut" ]] || refuser 'La branche a changé. Relancez l’aperçu.'
+# Éviter qu’une détection de renommage déplace un chemin appartenant au service.
+if ! git_service -c merge.renames=false -c rerere.enabled=false cherry-pick --strategy=ort "$mise_a_jour"; then
+    if git_service rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null; then
+        printf '%s\n' 'Mise à jour en cours dans Git. Résolvez les conflits, puis git add et git cherry-pick --continue, ou lancez git cherry-pick --abort.' >&2
+    fi
+    exit 1
+fi

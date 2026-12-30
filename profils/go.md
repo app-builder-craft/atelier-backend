@@ -17,3 +17,13 @@ Faire passer l’authentification et les droits par un middleware avant la valid
 Ne tiens aucune connexion à la base pendant un calcul long comme celui d’un mot de passe : les autres demandes attendraient. La base refuse le caractère nul au décodage JSON, avant le métier. Sous Huma, active `ValidateStrictCasing` pour respecter exactement la casse publiée. Huma 2.41 refuse déjà les clés JSON répétées.
 
 Pour une dépréciation consentie, place `//lint:ignore SA1019 <raison>` sur la ligne précédant l’appel. [Staticcheck](https://staticcheck.dev/docs/configuration/#ignoring-problems)
+
+## Versions disponibles
+
+Depuis la racine du service, lance cette consultation en dehors de `./verifier`.
+
+```sh
+go list -mod=readonly -u -m all || printf '%s\n' 'Consultation des versions indisponible.' >&2
+```
+
+Les versions proposées apparaissent entre crochets. [Documentation](https://go.dev/ref/mod#go-list-m)
