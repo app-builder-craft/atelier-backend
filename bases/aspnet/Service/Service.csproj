@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="11.0.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.OpenApi" Version="3.11.1" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
     <EmbeddedResource Include="Migrations/*.sql" />
     <InternalsVisibleTo Include="Service.Tests" />
