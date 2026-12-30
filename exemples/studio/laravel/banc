@@ -48,6 +48,14 @@ configurer_base() {
     [[ -f "$routeur" ]] || echec 'Installer les dépendances avec composer install.'
 }
 
+base() { printf '%s\n' "$DB_HOST" "$DB_PORT" "$DB_USERNAME" "$DB_DATABASE"; }
+
+# preparer vide la base : n'accepter que celle que ce banc a démarrée.
+meme_base() {
+    [[ -f "$etat/base" ]] || echec "Démarrer d'abord le service avec banc demarrer."
+    [[ "$(base)" == "$(cat "$etat/base")" ]] || echec "La base n'est pas celle que ce banc a démarrée."
+}
+
 demarrer() {
     local secondes=$1 port_a=$2 port_b=$3 port code
     [[ $secondes =~ ^[1-9][0-9]*$ ]] || echec 'La durée de session doit être un entier positif.'
@@ -64,7 +72,7 @@ demarrer() {
     trap 'exit 1' HUP INT TERM
 
     for port in "$port_a" "$port_b"; do
-        (cd public && exec php -d expose_php=0 -S "127.0.0.1:$port" "$routeur") </dev/null >"$etat/serveur-$port.log" 2>&1 &
+        (cd public && exec php -d expose_php=0 -d display_errors=0 -d display_startup_errors=0 -S "127.0.0.1:$port" "$routeur") </dev/null >"$etat/serveur-$port.log" 2>&1 &
         printf '%s %s\n' "$!" "$port" > "$etat/pid-$port"
     done
 
@@ -80,6 +88,7 @@ demarrer() {
     done
 
     printf '%s %s %s\n' "$secondes" "$port_a" "$port_b" > "$etat/reglages"
+    base > "$etat/base"
     trap - EXIT HUP INT TERM
     printf '{"adresses":["http://127.0.0.1:%s","http://127.0.0.1:%s"],"tables":{"reservations":"reservations","traces":"traces"},"lectures":{' "$port_a" "$port_b"
     printf '"reservations":"SELECT r.id, r.client, c.creneau, u.identifiant AS personne, r.date FROM reservations r JOIN creneaux c ON c.id = r.creneau_id JOIN users u ON u.id = r.user_id",'
@@ -95,17 +104,20 @@ case "${1:-}" in
     preparer)
         [[ $# == 1 || ( $# == 2 && $2 == --proche ) ]] || echec 'Usage : banc preparer [--proche]'
         configurer_base
+        meme_base
         shift
         php artisan studio:preparer --no-interaction --no-ansi "$@"
         ;;
     profil)
         [[ $# == 3 ]] || echec 'Usage : banc profil <identifiant> <profil>'
         configurer_base
+        meme_base
         php artisan studio:profil --no-interaction --no-ansi -- "$2" "$3" >&2
         ;;
     redemarrer)
         [[ $# == 1 && -f "$etat/reglages" ]] || echec 'Démarrer le banc avant de le redémarrer.'
         configurer_base
+        meme_base
         read -r secondes port_a port_b < "$etat/reglages"
         arreter
         demarrer "$secondes" "$port_a" "$port_b"

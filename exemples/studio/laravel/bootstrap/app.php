@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 404 => ['introuvable', 'Créneau introuvable'],
                 409 => $exception->getMessage() === 'commence'
                     ? ['commence', 'Créneau commencé'] : ['occupe', 'Créneau occupé'],
+                413 => ['invalide', 'Demande trop volumineuse'],
                 429 => ['trop-de-tentatives', 'Trop de tentatives'],
                 default => ['erreur-interne', 'Erreur interne'],
             };

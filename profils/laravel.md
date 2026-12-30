@@ -47,6 +47,7 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 - Une relation chargée part dans la réponse d'un modèle sérialisé.
 - `TrimStrings` retire les espaces autour des chaînes et `ConvertEmptyStringsToNull` change `""` en `null`. Seuls `password`, `current_password` et `password_confirmation` échappent au premier. Un mot de passe sous un autre nom se déclare avec `TrimStrings::except()`.
 - `php artisan test` appelle l'application **sans serveur** et vise SQLite en mémoire par défaut. Vise PostgreSQL.
+- PHP écrit ses propres avertissements dans la réponse, avec un statut 200, si `display_errors` est allumé : une demande trop grosse semble alors réussir. Éteins `display_errors` et `display_startup_errors`, comme dans `php.ini-production`.
 - `APP_DEBUG=true` montre le SQL et les chemins dans les erreurs JSON. Prouve les refus avec `APP_DEBUG=false`.
 - Dans PostgreSQL, une erreur d'unicité rend la transaction inutilisable. Relis **après** l'avoir annulée.
 - Scramble ne documente la protection que si `security_strategy` est réglé, a besoin de la base migrée, et **ne devine pas** les refus que tu mets en forme toi-même ni ceux d'une transaction. Déclare-les, puis prouve la description : chaque réponse réelle est comparée au contrat exporté.

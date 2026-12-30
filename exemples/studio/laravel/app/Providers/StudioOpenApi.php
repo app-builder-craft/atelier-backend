@@ -22,6 +22,7 @@ class StudioOpenApi
         403 => 'Droit actuel de réserver absent.',
         404 => 'Créneau absent ou hors client.',
         409 => 'Début atteint ou créneau futur réservé par autrui.',
+        413 => 'Corps trop volumineux.',
         422 => 'Corps absent, illisible ou non conforme.',
         429 => 'Limite de connexion atteinte pour cet identifiant.',
         500 => 'Erreur interne. Les écritures de réservation et de trace sont annulées.',
@@ -78,8 +79,8 @@ class StudioOpenApi
         }));
 
         $statuts = match ($operation->operationId) {
-            'entrer' => [401, 422, 429],
-            'reserver' => [401, 403, 404, 409, 422, 500],
+            'entrer' => [401, 413, 422, 429],
+            'reserver' => [401, 403, 404, 409, 413, 422, 500],
             default => [401],
         };
 
