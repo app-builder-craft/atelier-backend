@@ -36,6 +36,11 @@ jobs:
             nom=$(basename "$dossier")
             [[ " essais ${piles[*]} " == *" $nom "* ]] || { echo "::error::Service non déclaré dans verify.yml : $nom"; exit 1; }
           done
+          for pile in "${piles[@]}"; do
+            if [ ! -d "exemples/studio/$pile" ] && git cat-file -e "HEAD^1:exemples/studio/$pile" 2>/dev/null; then
+              echo "::error::Service disparu : $pile. Pour le retirer, retirez aussi sa déclaration de verify.yml."; exit 1
+            fi
+          done
           touche() { ! git diff --no-renames --quiet HEAD^1 HEAD -- "$@"; }
           commun=non
           documents=(':(exclude)*.md' ':(exclude).gitignore')
@@ -135,6 +140,7 @@ jobs:
           RESULTATS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<< "$RESULTATS"
-          jq -e '.portee as $p | $p.result == "success" and (del(.portee) | to_entries | all(
+          jq -e '.portee as $p | $p.result == "success"
+            and ($p.outputs | keys) == (del(.portee) | keys) and (del(.portee) | to_entries | all(
             .value.result == "success" or (.value.result == "skipped" and $p.outputs[.key] == "non")
           ))' <<< "$RESULTATS"
