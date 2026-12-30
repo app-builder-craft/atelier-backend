@@ -7,7 +7,7 @@ Dans `service.go`, complète `definir` avec le nom, le serveur publié et le pr�
 Une opération sans droit déclaré est ouverte à **toute** session. Pour une opération publique approuvée, déclare `Security: []map[string][]string{}`. L’accès est contrôlé avant la lecture du corps JSON fermé.
 `rubrique.droit` filtre la page et son chemin par le droit indiqué avant de filtrer les actions.
 `nullable:"false"` décrit une tranche de réponse comme un tableau qui ne peut pas valoir `null`.
-Déclare les routes avec `enregistrer` : `api.Adapter().Handle` peut monter une route qui échappe à l’export. Renseigne `MaxBodyBytes` seulement si le besoin fixe une limite.
+Déclare les routes avec `huma.Register` : `api.Adapter().Handle` peut monter une route qui échappe à l’export.
 
 ## Modifier une cible
 
@@ -43,7 +43,7 @@ func operationsCarnet(api huma.API, db *sql.DB) {
 			Titre string `json:"titre"`
 		}
 	}
-	enregistrer(api, huma.Operation{
+	huma.Register(api, huma.Operation{
 		Method: "PUT", Path: "/notes/{id}", OperationID: "renommer",
 		Metadata: map[string]any{"droit": modifierNote},
 		Errors:   []int{noteAbsente.statut, noteFermee.statut},

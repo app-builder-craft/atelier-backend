@@ -67,6 +67,16 @@
               }
             }
           },
+          "413": {
+            "description": "Demande trop volumineuse (urn:service:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "415": {
             "description": "Type de contenu non pris en charge (urn:service:invalide)",
             "content": {

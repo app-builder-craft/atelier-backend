@@ -1,5 +1,5 @@
 import {
-  test, donnees, entree, faux, fictif, requete, egal, exige, jusqua,
+  test, donnees, entree, faux, fictif, requete, enorme, egal, exige, jusqua,
   cinqEchecs, limiter, reglerSession,
 } from './preuves.mjs'
 
@@ -45,6 +45,8 @@ test('C15 Limiter aussi un identifiant inconnu', async ({ api }) => {
 })
 test('C17 Refuser le caractère nul', ({ api }) =>
   api.refus(entrer({ ...entree(a), identifiant: a + '\0' }), [401, 422], { 401: 'identification', 422: 'invalide' }))
+test('C18 Refuser le corps démesuré', ({ api }) =>
+  api.refus(entrer({ ...entree(a), mot_de_passe: enorme }), 413, 'invalide'))
 test('C19 Refuser un espace ajouté à la fin du bon mot de passe', ({ api }) =>
   identification(api, entrer({ ...entree(a), mot_de_passe: entree(a).mot_de_passe + ' ' })))
 test('D01 Révoquer uniquement la session présentée', async ({ api }) => {

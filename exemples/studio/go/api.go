@@ -49,7 +49,7 @@ type Reservation struct {
 
 func operationsStudio(api huma.API, db *sql.DB) {
 	s := studio{db: db}
-	enregistrer(api, huma.Operation{
+	huma.Register(api, huma.Operation{
 		Method: http.MethodGet, Path: "/creneaux", OperationID: "lister",
 		Description: "Liste les créneaux strictement futurs de son client dans l’ordre des débuts, y compris pour le lecteur. Ignore les paramètres de requête inconnus.",
 		Responses: map[string]*huma.Response{
@@ -63,7 +63,7 @@ func operationsStudio(api huma.API, db *sql.DB) {
 		return &listeCreneaux{liste}, nil
 	})
 
-	enregistrer(api, huma.Operation{
+	huma.Register(api, huma.Operation{
 		Method: http.MethodPost, Path: "/reservations", OperationID: "reserver",
 		Description: "Vérifie la session, le droit actuel /studio#reserver, le corps et le client du créneau. Une reprise personnelle réussit même après le début. La réservation et sa trace sont atomiques.",
 		Metadata:    map[string]any{"droit": droitReserver},

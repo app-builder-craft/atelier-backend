@@ -58,7 +58,7 @@ where
 }
 
 #[tokio::test]
-async fn corps_ferme_sans_plafond() {
+async fn corps_ferme_et_borne() {
     let (routeur, _) = http::routes();
     let base = PgPool::connect_lazy_with(PgConnectOptions::new());
     let routeur = routeur.layer(Extension(Service {
@@ -76,7 +76,10 @@ async fn corps_ferme_sans_plafond() {
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (r#"["a","b"]"#.into(), StatusCode::UNPROCESSABLE_ENTITY),
-        (" ".repeat(2 * 1024 * 1024 + 1), StatusCode::BAD_REQUEST),
+        (
+            " ".repeat(2 * 1024 * 1024 + 1),
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
     ] {
         let requete = Request::post("/sessions")
             .header(header::CONTENT_TYPE, "application/json")

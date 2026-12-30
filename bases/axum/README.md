@@ -57,7 +57,7 @@ pub fn routes() -> OpenApiRouter {
     responses((status = 200, body = Nom), (status = 401, body = Probleme, content_type = "application/problem+json", headers(("WWW-Authenticate" = String))),
     (status = 400, body = Probleme, content_type = "application/problem+json"), (status = 403, body = Probleme, content_type = "application/problem+json"),
     (status = 404, body = Probleme, content_type = "application/problem+json"), (status = 409, body = Probleme, content_type = "application/problem+json"),
-    (status = 422, body = Probleme, content_type = "application/problem+json"),
+    (status = 413, body = Probleme, content_type = "application/problem+json"), (status = 422, body = Probleme, content_type = "application/problem+json"),
     (status = 500, body = Probleme, content_type = "application/problem+json")))]
 async fn renommer(
     Extension(s): Extension<Service>,

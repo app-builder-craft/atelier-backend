@@ -1,6 +1,6 @@
 # Service ASP.NET
 
-Installer le SDK de `global.json`, PostgreSQL, `curl` et `jq`. Configurer une base d’essai jetable. Si le besoin fixe une taille de corps, configurer `Kestrel:Limits:MaxRequestBodySize` et déclarer le refus 413 sur les opérations concernées.
+Installer le SDK de `global.json`, PostgreSQL, `curl` et `jq`. Configurer une base d’essai jetable.
 
 ## Écrire le métier
 
@@ -18,7 +18,7 @@ var modifier = new Droit("modifier", "responsable");
 var archivee = new Refus.Motif(409, "archivee", "Fiche archivée");
 await Hote.Executer(args, new("Fiches", "https://fiches.example", "urn:fiches"), app =>
     modifier.Exiger(app.MapPost("/fiches/{id}", Modifier)).DecrireCorps<Modification>().DecrireRefus(
-        Refus.Identification, Refus.Interdit, Refus.Illisible, Refus.Format,
+        Refus.Identification, Refus.Interdit, Refus.Illisible, Refus.Format, Refus.Volumineux,
         Refus.Invalide, Refus.Introuvable, archivee, Refus.Interne),
     [new("Fiches", "/fiches", [modifier])]);
 

@@ -12,7 +12,7 @@ internal static class Api
         app.MapPost("/sessions", Entrer).WithName("entrer").AllowAnonymous()
             .DecrireCorps<Entree>()
             .WithDescription("Ouvre une session personnelle valable une heure par défaut, sans prolongation. Après cinq échecs en une minute pour l’identifiant, nouvel essai après Retry-After.")
-            .DecrireRefus(Refus.Illisible, Refus.Identification, Refus.Format, Refus.Invalide, Refus.TropDeTentatives, Refus.Interne);
+            .DecrireRefus(Refus.Illisible, Refus.Identification, Refus.Volumineux, Refus.Format, Refus.Invalide, Refus.TropDeTentatives, Refus.Interne);
         app.MapDelete("/sessions", Sortir).WithName("sortir")
             .WithDescription("Révoque seulement la session présentée.")
             .DecrireRefus(Refus.Identification, Refus.Interne);

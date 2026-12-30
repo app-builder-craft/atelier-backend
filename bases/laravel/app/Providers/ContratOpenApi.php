@@ -88,6 +88,7 @@ class ContratOpenApi
         }
         if ($corps = $operation->requestBodyObject?->content['application/json'] ?? null) {
             self::fermer($corps instanceof Schema ? $corps->type : $corps);
+            $refus[413] = 'Corps trop volumineux.';
             $refus[422] = 'Corps absent, illisible ou non conforme.';
         }
 

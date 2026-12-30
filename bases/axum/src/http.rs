@@ -1,6 +1,6 @@
 use axum::{
     Extension, Json, Router,
-    extract::{DefaultBodyLimit, FromRequestParts, Path as AxumPath, Request, State},
+    extract::{FromRequestParts, Path as AxumPath, Request, State},
     http::{HeaderMap, StatusCode, header, request::Parts},
     middleware::{Next, from_fn, from_fn_with_state},
     response::{NoContent, Response},
@@ -182,6 +182,7 @@ pub fn avec_droit(
         (status = 200, description = "Session avec les seules actions permises.", body = Session),
         (status = 400, description = "Corps absent ou illisible.", body = Probleme, content_type = "application/problem+json"),
         (status = 401, description = "Identifiants incorrects ou inconnus.", body = Probleme, content_type = "application/problem+json", headers(("WWW-Authenticate" = String, description = "Bearer"))),
+        (status = 413, description = "Corps supérieur à 2 Mio.", body = Probleme, content_type = "application/problem+json"),
         (status = 422, description = "Corps JSON non conforme.", body = Probleme, content_type = "application/problem+json"),
         (status = 429, description = "Limite atteinte pour cet identifiant.", body = Probleme, content_type = "application/problem+json", headers(("Retry-After" = u64, description = "Secondes avant la reprise."))),
         (status = 500, description = "Erreur interne.", body = Probleme, content_type = "application/problem+json")
@@ -248,7 +249,6 @@ pub(crate) fn assembler(protegees: OpenApiRouter, publiques: OpenApiRouter) -> (
             SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
         );
     let routeur = routeur
-        .layer(DefaultBodyLimit::disable())
         .method_not_allowed_fallback(|| async { Refus::Methode })
         .fallback(|| async { Refus::Introuvable });
     (routeur, contrat)

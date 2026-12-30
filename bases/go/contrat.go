@@ -117,10 +117,7 @@ func decrireReponses(_ *huma.OpenAPI, op *huma.Operation) {
 		necessaires = append(necessaires, 403)
 	}
 	if op.RequestBody != nil {
-		necessaires = append(necessaires, 400, 408, 415, 422)
-		if op.MaxBodyBytes > 0 {
-			necessaires = append(necessaires, 413)
-		}
+		necessaires = append(necessaires, 400, 408, 413, 415, 422)
 	}
 	for _, statut := range necessaires {
 		cle := strconv.Itoa(statut)

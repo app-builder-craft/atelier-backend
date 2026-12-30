@@ -1,6 +1,6 @@
 import {
   test, banc, service, etat, donnees, entree, faux, fictif, requete, confirmation,
-  attendre, jusqua, echeance, perdre, egal, exige, panne, cinqEchecs, limiter, reglerSession,
+  attendre, jusqua, echeance, perdre, egal, exige, panne, enorme, cinqEchecs, limiter, reglerSession,
 } from './preuves-studio.mjs'
 
 const { entrer, lister, reserver, corpsReservation, sortir } = requete
@@ -84,6 +84,8 @@ test('C16 Refuser un champ de confirmation ajouté à la connexion', ({ studio }
   studio.refus(entrer({ ...entree('nora'), identifiant_confirmation: 'bis' }), 422, 'invalide'))
 test('C17 Un caractère nul dans l’identifiant donne un refus ordinaire', ({ studio }) =>
   studio.refus(entrer({ ...entree('nora'), identifiant: 'nora\0' }), [401, 422], { 401: 'identification', 422: 'invalide' }))
+test('C18 Refuser une demande de connexion démesurée', ({ studio }) =>
+  studio.refus(entrer({ ...entree('nora'), mot_de_passe: enorme }), 413, 'invalide'))
 test('C19 Refuser un espace ajouté à la fin du bon mot de passe', ({ studio }) =>
   studio.refus(entrer({ ...entree('nora'), mot_de_passe: entree('nora').mot_de_passe + ' ' }), 401, 'identification'))
 test('D01 Révoquer uniquement le jeton a, garder b et la session de Noe', async ({ studio }) => {
@@ -248,6 +250,8 @@ test('V09 Refuser un champ que la pile réserve à son usage', async ({ studio }
 })
 test('V10 Un caractère nul dans le créneau donne un refus ordinaire', async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nora'), nord + '\0'), [404, 422], { 404: 'introuvable', 422: 'invalide' }))
+test('V11 Refuser une réservation démesurée', async ({ studio }) =>
+  studio.refus(reserver(await studio.entrer('nora'), enorme), 413, 'invalide'))
 test('T01 Refuser un créneau qui a déjà commencé', async ({ studio }) =>
   studio.refus(reserver(await studio.entrer('nora'), 'nord-passe'), 409, 'commence'))
 // T02 compare deux instants égaux dans un essai interne de chaque pile.

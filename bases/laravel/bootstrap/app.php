@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Middleware\CorpsBorne;
 use App\Http\Probleme;
 use App\Providers\AppServiceProvider;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -20,7 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn () => null);
         $middleware->remove([ValidatePostSize::class, TrimStrings::class, ConvertEmptyStringsToNull::class]);
-        $middleware->api(prepend: 'auth:sanctum');
+        $middleware->api(prepend: 'auth:sanctum', append: [CorpsBorne::class, ConvertEmptyStringsToNull::class]);
+        $middleware->appendToPriorityList(Authorize::class, CorpsBorne::class);
+        $middleware->appendToPriorityList(CorpsBorne::class, ConvertEmptyStringsToNull::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn () => true);

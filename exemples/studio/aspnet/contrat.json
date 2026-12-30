@@ -68,6 +68,16 @@
               }
             }
           },
+          "413": {
+            "description": "Demande trop volumineuse (urn:studio:invalide)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "415": {
             "description": "Type de contenu non pris en charge (urn:studio:invalide)",
             "content": {
@@ -294,6 +304,16 @@
           },
           "409": {
             "description": "Créneau commencé (urn:studio:commence) / Créneau occupé (urn:studio:occupe)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Demande trop volumineuse (urn:studio:invalide)",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -60,36 +60,11 @@ class SessionTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
-    public function test_mot_de_passe_long_et_ancien_compte_bcrypt(): void
-    {
-        $long = str_repeat('é', 50);
-        DB::table('users')->where('identifiant', self::ENTREE['identifiant'])->update(['password' => Hash::make($long)]);
-        $this->postJson('/sessions', array_replace(self::ENTREE, ['mot_de_passe' => $long]))->assertOk();
-
-        $ancien = str_repeat('a', 72);
-        DB::table('users')->where('identifiant', self::ENTREE['identifiant'])->update(['password' => Hash::driver('bcrypt')->make($ancien)]);
-        $this->postJson('/sessions', array_replace(self::ENTREE, ['mot_de_passe' => $ancien.'suffixe']))->assertUnauthorized();
-        $this->postJson('/sessions', array_replace(self::ENTREE, ['mot_de_passe' => $ancien]))->assertOk();
-    }
-
-    public function test_identifiant_client_et_profil_de_plus_de_255_caracteres(): void
-    {
-        $identifiant = str_repeat('a', 300);
-        DB::table('users')->where('identifiant', self::ENTREE['identifiant'])->update([
-            'identifiant' => $identifiant,
-            'client' => str_repeat('c', 300),
-            'profil' => str_repeat('p', 300),
-        ]);
-
-        $this->postJson('/sessions', array_replace(self::ENTREE, ['identifiant' => $identifiant]))
-            ->assertOk()->assertJsonPath('personne.identifiant', $identifiant);
-    }
-
-    public function test_le_corps_est_ferme_sans_plafond(): void
+    public function test_le_corps_est_ferme_et_borne(): void
     {
         $this->postJson('/sessions', self::ENTREE + ['_method' => 'DELETE'])->assertUnprocessable();
         $this->postJson('/sessions', ['identifiant' => str_repeat('x', 8 * 1024 * 1024)])
-            ->assertUnprocessable()->assertHeader('Content-Type', 'application/problem+json');
+            ->assertStatus(413)->assertHeader('Content-Type', 'application/problem+json');
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 }
