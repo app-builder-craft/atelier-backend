@@ -130,7 +130,12 @@ async function appelDemesure(adresse, { methode, chemin, headers, body }) {
 }
 
 async function appel(adresse, { methode, chemin, headers, body }) {
-  if (body?.length > 1024 * 1024) return appelDemesure(adresse, { methode, chemin, headers, body })
+  // Une connexion coupée a pu emporter la réponse : redemander. Une réponse reçue, elle, fait foi.
+  for (let essai = 1; body?.length > 1024 * 1024; essai++) {
+    try { return await appelDemesure(adresse, { methode, chemin, headers, body }) } catch (e) {
+      if (essai === 3 || !['ECONNRESET', 'EPIPE'].includes(e.code)) throw e
+    }
+  }
   const r = await fetch(adresse + chemin, {
     method: methode, headers, body, redirect: 'manual', signal: AbortSignal.timeout(11000),
   })
