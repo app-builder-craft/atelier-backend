@@ -18,4 +18,4 @@ require __DIR__.'/../vendor/autoload.php';
 $app = require_once __DIR__.'/../bootstrap/app.php';
 
 // Laisser les middlewares d’accès passer avant la lecture du JSON.
-$app->handleRequest(new Request($_GET, [], [], $_COOKIE, [], $_SERVER));
+$app->handleRequest(new Request($_GET, [], [], $_COOKIE, $_FILES, $_SERVER));
