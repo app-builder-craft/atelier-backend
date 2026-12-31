@@ -21,7 +21,7 @@ internal sealed class Operations(NpgsqlDataSource source)
             : TypedResults.Ok(new Reservation(demande.Creneau, EtatReservation.Moi));
     }
 
-    private async Task<Creneau[]> Lister(Identite identite, CancellationToken ct)
+    public async Task<Creneau[]> Lister(Identite identite, CancellationToken ct)
     {
         await using var connexion = await source.OpenConnectionAsync(ct);
         await using var commande = Sql(connexion, null, """

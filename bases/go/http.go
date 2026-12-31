@@ -73,6 +73,7 @@ func refus(err error) error {
 }
 
 type cleActeur struct{}
+type cleAgent struct{}
 
 func personneConnectee(ctx context.Context) acteur {
 	return ctx.Value(cleActeur{}).(acteur)
@@ -104,6 +105,9 @@ func (s service) autoriser(api huma.API, ctx huma.Context, suivant func(huma.Con
 	defer annuler()
 	if op.OperationID != operationSignal {
 		ctx = huma.WithContext(ctx, requete)
+	}
+	if projet.menuDecrit != nil {
+		ctx = huma.WithValue(ctx, cleAgent{}, ctx.Header("User-Agent"))
 	}
 	var autorisations []string
 	ctx.EachHeader(func(nom, valeur string) {

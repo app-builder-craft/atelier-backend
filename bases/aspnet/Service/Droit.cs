@@ -27,3 +27,5 @@ internal sealed record Droit(string Action, params string[] Profils)
 }
 
 internal sealed record PageMenu(string Titre, string Chemin, Droit[] Actions, Droit? Acces = null);
+
+internal delegate IEnumerable<EntreeMenu> MenuDecrit(string agent, string client, string profil);

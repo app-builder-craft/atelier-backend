@@ -103,7 +103,7 @@ internal static class Contrat
                 $"Opérations sans route enregistrée : [{string.Join(", ", fantomes)}].");
     }
 
-    public static RouteHandlerBuilder DecrireCorps<T>(this RouteHandlerBuilder route) =>
+    public static RouteHandlerBuilder DecrireCorps<T>(this RouteHandlerBuilder route, string media = "application/json") =>
         route.AddOpenApiOperationTransformer(async (operation, contexte, ct) =>
         {
             var schema = await contexte.GetOrCreateSchemaAsync(typeof(T), cancellationToken: ct);
@@ -113,7 +113,7 @@ internal static class Contrat
                 Required = true,
                 Content = new Dictionary<string, IOpenApiMediaType>
                 {
-                    ["application/json"] = new OpenApiMediaType { Schema = new OpenApiSchemaReference(typeof(T).Name, contexte.Document) }
+                    [media] = new OpenApiMediaType { Schema = new OpenApiSchemaReference(typeof(T).Name, contexte.Document) }
                 }
             };
         });

@@ -2,6 +2,8 @@
 mod essais;
 mod http;
 mod modeles;
+mod pages;
+pub use pages::menu_decrit;
 mod reservations;
 
 use serde_json::Value;
@@ -46,7 +48,8 @@ pub fn routes() -> (OpenApiRouter, OpenApiRouter) {
     use http::{__path_lister, __path_reserver, lister, reserver};
     let protegees = OpenApiRouter::new()
         .routes(routes!(lister))
-        .routes(avec_droit(routes!(reserver), RESERVER));
+        .routes(avec_droit(routes!(reserver), RESERVER))
+        .merge(pages::routes());
     (protegees, OpenApiRouter::new())
 }
 

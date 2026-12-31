@@ -7,7 +7,7 @@ await Hote.Executer(args, new("Studio des lucioles", "https://studio-lucioles.ex
     {
         ["reservations"] = "SELECT id, client, creneau, personne, date FROM reservations ORDER BY id",
         ["traces"] = "SELECT id, client, creneau, personne, date, reservation FROM traces ORDER BY id"
-    });
+    }, Pages.Menu);
 
 internal static class Studio
 {
@@ -18,6 +18,7 @@ internal static class Studio
 
     internal static void Routes(WebApplication app)
     {
+        Pages.Routes(app);
         app.MapGet("/creneaux", Operations.Lire).WithName("lister")
             .WithDescription("Créneaux strictement futurs du client de la session, dans l’ordre des débuts.")
             .DecrireRefus(Refus.Identification, Refus.Interne);

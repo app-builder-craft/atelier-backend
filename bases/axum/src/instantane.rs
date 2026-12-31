@@ -138,7 +138,15 @@ pub(crate) async fn relire_session(
     Extension(acces): Extension<Acces>,
     entetes: HeaderMap,
 ) -> Result<Response, Refus> {
-    let projection = acces.identite.projection();
+    let projection = acces
+        .identite
+        .projection(
+            entetes
+                .get(header::USER_AGENT)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or(""),
+        )
+        .await;
     let octets = serde_json::to_vec(&projection).map_err(|_| Refus::Interne)?;
     let etag = format!("W/\"{}\"", empreinte(&octets));
     let meme = entetes

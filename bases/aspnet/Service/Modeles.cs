@@ -44,12 +44,12 @@ internal static class Corps
         NumberHandling = JsonNumberHandling.Strict
     };
 
-    public static async Task<(T? Valeur, Refus.Motif? Motif)> Lire<T>(HttpRequest requete, CancellationToken ct) where T : class
+    public static async Task<(T? Valeur, Refus.Motif? Motif)> Lire<T>(HttpRequest requete, CancellationToken ct, string type = "application/json") where T : class
     {
         if (requete.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody != true)
             return (null, Refus.Illisible);
         if (!MediaTypeHeaderValue.TryParse(requete.ContentType, out var media)
-            || !media.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
+            || !media.MediaType.Equals(type, StringComparison.OrdinalIgnoreCase))
             return (null, Refus.Format);
 
         if (requete.ContentLength > TailleMaximale)
@@ -73,7 +73,7 @@ internal static class Corps
         return valeur is null ? (null, Refus.Invalide) : (valeur, null);
     }
 
-    private static T? Valider<T>(JsonElement json) where T : class
+    internal static T? Valider<T>(JsonElement json) where T : class
     {
         try
         {

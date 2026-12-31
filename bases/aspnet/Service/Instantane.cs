@@ -74,7 +74,7 @@ internal static class Instantane
     private static IResult Relire(HttpContext contexte, Sessions sessions)
     {
         var identite = contexte.Features.Get<Identite>()!;
-        var projection = sessions.Projeter(identite.Personne, identite.Profil);
+        var projection = sessions.Projeter(identite.Personne, identite.Profil, identite.Client, contexte.Request.Headers.UserAgent.ToString());
         var octets = JsonSerializer.SerializeToUtf8Bytes(projection, Json);
         var etag = new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(SHA256.HashData(octets))}\"", isWeak: true);
         var identique = contexte.Request.GetTypedHeaders().IfNoneMatch.Any(

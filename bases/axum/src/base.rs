@@ -174,6 +174,7 @@ pub async fn ouvrir(
     entree: Entree,
     duree: i32,
     factice: String,
+    agent: &str,
 ) -> Result<Session, Refus> {
     let identifiant = entree.identifiant.as_bytes();
     verifier_limite(base, identifiant).await?;
@@ -204,15 +205,15 @@ pub async fn ouvrir(
     .await?;
 
     // Refuser aussi une empreinte remplacée pendant le calcul.
-    let droits: Option<(Vec<String>, Vec<String>)> = sqlx::query_as(
-        "SELECT d.chemins, d.actions FROM personnes p JOIN profils d ON d.nom = p.profil
+    let droits: Option<(String, Vec<String>, Vec<String>)> = sqlx::query_as(
+        "SELECT p.client, d.chemins, d.actions FROM personnes p JOIN profils d ON d.nom = p.profil
          WHERE p.identifiant = $1 AND p.mot_de_passe = $2 AND p.active FOR SHARE OF p, d",
     )
     .bind(nom)
     .bind(empreinte)
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((chemins, actions)) = droits.filter(|_| valide) else {
+    let Some((client, chemins, actions)) = droits.filter(|_| valide) else {
         sqlx::query_scalar::<_, OffsetDateTime>(
             "INSERT INTO echecs_connexion VALUES (sha256($1), clock_timestamp()) RETURNING instant",
         )
@@ -230,7 +231,7 @@ pub async fn ouvrir(
         personne,
         menu,
         chemins,
-    } = projection(entree.identifiant, chemins, actions);
+    } = projection(entree.identifiant, chemins, actions, &client, agent).await;
     Ok(Session {
         jeton,
         personne,
@@ -240,27 +241,35 @@ pub async fn ouvrir(
 }
 
 impl Identite {
-    pub fn projection(self) -> Projection {
+    pub async fn projection(self, agent: &str) -> Projection {
         let (chemins, actions) = self.droits;
-        projection(self.personne, chemins, actions)
+        projection(self.personne, chemins, actions, &self.client, agent).await
     }
 }
 
-fn projection(personne: String, chemins: Vec<String>, actions: Vec<String>) -> Projection {
+async fn projection(
+    personne: String,
+    chemins: Vec<String>,
+    actions: Vec<String>,
+    client: &str,
+    agent: &str,
+) -> Projection {
+    let decrites = metier::menu_decrit(agent, client, &chemins, &actions).await;
     let menu: Vec<_> = metier::MENU
         .iter()
         .filter(|entree| chemins.iter().any(|chemin| chemin == entree.chemin))
         .map(|entree| EntreeMenu {
-            titre: entree.titre,
-            chemin: entree.chemin,
+            titre: entree.titre.into(),
+            chemin: entree.chemin.into(),
             actions: entree
                 .actions
                 .iter()
                 .filter_map(|action| actions.iter().find(|accordee| accordee == action).cloned())
                 .collect(),
         })
+        .chain(decrites)
         .collect();
-    let chemins = menu.iter().map(|entree| entree.chemin.to_owned()).collect();
+    let chemins = menu.iter().map(|entree| entree.chemin.clone()).collect();
     Projection {
         personne: Personne {
             identifiant: personne,

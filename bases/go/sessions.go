@@ -186,6 +186,17 @@ func lireProjection(ctx context.Context, base lecteur, identifiant string) (Proj
 		session.Menu = append(session.Menu, EntreeMenu{rubrique.titre, rubrique.chemin, actions})
 		session.Chemins = append(session.Chemins, rubrique.chemin)
 	}
+	if projet.menuDecrit != nil {
+		var client string
+		if err := base.QueryRowContext(ctx, "SELECT client FROM personnes WHERE identifiant = $1", identifiant).Scan(&client); err != nil {
+			return ProjectionSession{}, err
+		}
+		agent, _ := ctx.Value(cleAgent{}).(string)
+		for _, page := range projet.menuDecrit(agent, client, droits) {
+			session.Menu = append(session.Menu, page)
+			session.Chemins = append(session.Chemins, page.Chemin)
+		}
+	}
 	return session, nil
 }
 

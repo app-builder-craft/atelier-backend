@@ -28,3 +28,12 @@ pub async fn preparer(base: &PgPool, variante: Option<&str>) -> Result<Value, Er
     comptes.preparer(base, &[]).await?.commit().await?;
     Ok(json!({}))
 }
+
+pub fn menu_decrit(
+    _: &str,
+    _: &str,
+    _: &[String],
+    _: &[String],
+) -> std::future::Ready<Vec<crate::modeles::EntreeMenu>> {
+    std::future::ready(Vec::new())
+}

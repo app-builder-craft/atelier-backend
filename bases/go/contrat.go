@@ -173,6 +173,10 @@ func decrireSchemas(doc *huma.OpenAPI) {
 			ajouterEnum(entree["actions"].Items, action)
 		}
 	}
+	if projet.pagesDecrites > 0 {
+		maximum += projet.pagesDecrites
+		entree["titre"].Enum, entree["chemin"].Enum = nil, nil
+	}
 	for _, nom := range []string{"Session", "ProjectionSession"} {
 		menu, chemins := schemas[nom].Properties["menu"], schemas[nom].Properties["chemins"]
 		menu.MinItems, menu.MaxItems = &minimum, &maximum

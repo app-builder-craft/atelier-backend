@@ -19,11 +19,11 @@ internal static class Hote
 {
     public static async Task Executer(string[] args, ServicePublie service, Action<WebApplication>? routes = null,
         PageMenu[]? menu = null, Func<NpgsqlDataSource, string[], CancellationToken, Task<object>>? preparer = null,
-        IReadOnlyDictionary<string, string>? lectures = null)
+        IReadOnlyDictionary<string, string>? lectures = null, MenuDecrit? menuDecrit = null)
     {
         if (args is not ["banc", .. var commande])
         {
-            await using var app = Construire(args, service, routes, menu);
+            await using var app = Construire(args, service, routes, menu, menuDecrit: menuDecrit);
             // La compilation lance aussi ce programme, sans base, pour exporter le contrat.
             if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
                 await Preparation.Migrer(app.Services.GetRequiredService<NpgsqlDataSource>(), CancellationToken.None);
@@ -75,7 +75,7 @@ internal static class Hote
     }
 
     internal static WebApplication Construire(string[] args, ServicePublie service,
-        Action<WebApplication>? routes = null, PageMenu[]? menu = null, NpgsqlDataSource? source = null)
+        Action<WebApplication>? routes = null, PageMenu[]? menu = null, NpgsqlDataSource? source = null, MenuDecrit? menuDecrit = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -100,6 +100,8 @@ internal static class Hote
         else
             builder.Services.AddSingleton(source);
         builder.Services.AddSingleton<PasswordHasher<string>>();
+        if (menuDecrit is not null)
+            builder.Services.AddSingleton(menuDecrit);
         builder.Services.AddSingleton<Sessions>();
         builder.Services.AddSingleton<Signaux>();
         builder.Services.AddHostedService(services => services.GetRequiredService<Signaux>());
