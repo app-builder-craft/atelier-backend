@@ -8,15 +8,19 @@ use time::OffsetDateTime;
 
 use crate::{
     metier,
-    modeles::{Entree, EntreeMenu, Personne, Session},
+    modeles::{Entree, EntreeMenu, Personne, Projection, Session},
     probleme::Refus,
 };
 
 pub type Erreur = Box<dyn std::error::Error + Send + Sync>;
 
 pub async fn connecter() -> Result<PgPool, sqlx::Error> {
+    pool(12).await
+}
+
+pub async fn pool(maximum: u32) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()
-        .max_connections(12)
+        .max_connections(maximum)
         .acquire_timeout(Duration::from_secs(4))
         .connect_with(
             PgConnectOptions::new()
@@ -36,6 +40,7 @@ pub struct Identite {
     pub personne: String,
     pub client: String,
     droits: (Vec<String>, Vec<String>),
+    pub echeance: tokio::time::Instant,
 }
 
 #[derive(Clone, Copy)]
@@ -71,10 +76,12 @@ macro_rules! acces {
                         d.chemins, d.actions
                  FROM sessions s JOIN personnes p ON p.identifiant = s.personne
                  JOIN profils d ON d.nom = p.profil
-                 WHERE s.empreinte = sha256(convert_to($1, 'UTF8')) ",
+                 WHERE s.empreinte = sha256(convert_to($1, 'UTF8')) AND p.active ",
             $verrou,
             ")
-             SELECT identifiant, client, chemins, actions FROM acces WHERE expiration > clock_timestamp()"
+             SELECT identifiant, client, chemins, actions,
+                least(extract(epoch FROM expiration - clock_timestamp())::float8, 300)
+             FROM acces WHERE expiration > clock_timestamp()"
         )
     };
 }
@@ -96,7 +103,8 @@ async fn lire_identite<'a>(
     requete: &'static str,
     jeton: &str,
 ) -> Result<Identite, Refus> {
-    let (personne, client, chemins, actions) = sqlx::query_as(requete)
+    let debut = tokio::time::Instant::now();
+    let (personne, client, chemins, actions, secondes): (_, _, _, _, f64) = sqlx::query_as(requete)
         .bind(jeton)
         .fetch_optional(base)
         .await?
@@ -105,6 +113,7 @@ async fn lire_identite<'a>(
         personne,
         client,
         droits: (chemins, actions),
+        echeance: debut + Duration::from_secs_f64(secondes.max(0.0)),
     })
 }
 
@@ -170,7 +179,7 @@ pub async fn ouvrir(
     verifier_limite(base, identifiant).await?;
     let nom = &entree.identifiant;
     let empreinte: Option<String> =
-        sqlx::query_scalar("SELECT mot_de_passe FROM personnes WHERE identifiant = $1")
+        sqlx::query_scalar("SELECT mot_de_passe FROM personnes WHERE identifiant = $1 AND active")
             .bind(nom)
             .fetch_optional(base)
             .await?;
@@ -197,7 +206,7 @@ pub async fn ouvrir(
     // Refuser aussi une empreinte remplacée pendant le calcul.
     let droits: Option<(Vec<String>, Vec<String>)> = sqlx::query_as(
         "SELECT d.chemins, d.actions FROM personnes p JOIN profils d ON d.nom = p.profil
-         WHERE p.identifiant = $1 AND p.mot_de_passe = $2 FOR SHARE OF p, d",
+         WHERE p.identifiant = $1 AND p.mot_de_passe = $2 AND p.active FOR SHARE OF p, d",
     )
     .bind(nom)
     .bind(empreinte)
@@ -217,6 +226,27 @@ pub async fn ouvrir(
     let jeton = creer_session(&mut tx, &entree.identifiant, duree).await?;
     tx.commit().await?;
 
+    let Projection {
+        personne,
+        menu,
+        chemins,
+    } = projection(entree.identifiant, chemins, actions);
+    Ok(Session {
+        jeton,
+        personne,
+        menu,
+        chemins,
+    })
+}
+
+impl Identite {
+    pub fn projection(self) -> Projection {
+        let (chemins, actions) = self.droits;
+        projection(self.personne, chemins, actions)
+    }
+}
+
+fn projection(personne: String, chemins: Vec<String>, actions: Vec<String>) -> Projection {
     let menu: Vec<_> = metier::MENU
         .iter()
         .filter(|entree| chemins.iter().any(|chemin| chemin == entree.chemin))
@@ -231,12 +261,11 @@ pub async fn ouvrir(
         })
         .collect();
     let chemins = menu.iter().map(|entree| entree.chemin.to_owned()).collect();
-    Ok(Session {
-        jeton,
+    Projection {
         personne: Personne {
-            identifiant: entree.identifiant,
+            identifiant: personne,
         },
         menu,
         chemins,
-    })
+    }
 }
