@@ -4,7 +4,7 @@ use axum::{
     Extension, Json,
     body::Bytes,
     extract::{DefaultBodyLimit, rejection::BytesRejection},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderName, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -55,11 +55,16 @@ impl Variante {
     }
 }
 
+// Seul le premier produit HTTP annonce la version. Les droits se vérifient séparément.
 fn version_mobile(agent: &str) -> i32 {
     agent
-        .strip_prefix("LuciolesAndroid/")
-        .filter(|v| v.len() <= 10 && v.bytes().all(|b| b.is_ascii_digit()))
-        .and_then(|v| v.parse().ok())
+        .split([' ', '\t'])
+        .next()
+        .and_then(|produit| produit.split_once('/'))
+        // Un nom de produit et un nom d’en-tête suivent la même règle, le « jeton » HTTP.
+        .filter(|(nom, _)| HeaderName::from_bytes(nom.as_bytes()).is_ok())
+        .filter(|(_, version)| version.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|(_, version)| version.parse().ok())
         .unwrap_or(0)
 }
 
