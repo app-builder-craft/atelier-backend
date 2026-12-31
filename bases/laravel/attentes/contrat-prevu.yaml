@@ -6,7 +6,6 @@ paths:
     # début relecture
     get:
       operationId: relireSession
-      x-stability-level: draft
       x-session-refresh: { pollIntervalSeconds: 5 }
       parameters:
         - { name: If-None-Match, in: header, schema: { type: string } }
