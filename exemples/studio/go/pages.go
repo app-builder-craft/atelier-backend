@@ -6,6 +6,7 @@ import (
 	"mime"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,13 +45,15 @@ func pagesPubliees() map[string]variantePage {
 	return pages
 }
 
-// Une version illisible ne peut atteindre aucune variante publiée.
+var produitMobile = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+/([0-9]+)(?:[ \t]|$)")
+
+// Seul le premier produit annonce la version. Les droits se vérifient séparément.
 func versionMobile(agent string) int64 {
-	texte, ok := strings.CutPrefix(agent, "LuciolesAndroid/")
-	if !ok || len(texte) > 10 || strings.Trim(texte, "0123456789") != "" {
+	produit := produitMobile.FindStringSubmatch(agent)
+	if produit == nil {
 		return 0
 	}
-	version, err := strconv.ParseInt(texte, 10, 32)
+	version, err := strconv.ParseInt(produit[1], 10, 32)
 	if err != nil {
 		return 0
 	}
