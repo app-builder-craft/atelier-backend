@@ -121,7 +121,6 @@ paths:
   /pages/{page}:
     get:
       operationId: lire-page
-      x-stability-level: draft
       parameters: &parametre-page
         - { in: path, name: page, required: true, schema: { type: string } }
       responses:
@@ -138,7 +137,6 @@ paths:
   /pages/{page}/actions:
     post:
       operationId: agir-page
-      x-stability-level: draft
       parameters: *parametre-page
       requestBody:
         required: true
