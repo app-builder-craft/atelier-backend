@@ -8,3 +8,22 @@ studio="$revision:exemples/studio"
 git -C "$racine" archive "$studio/$1" | tar -xf - -C "$2"
 git -C "$racine" archive --prefix=essais/ "$studio/essais" | tar -xf - -C "$2"
 git -C "$racine" archive --prefix=attentes/ "$studio" ATTENTES.md contrat-prevu.yaml donnees.json | tar -xf - -C "$2"
+# Les opérations de session du studio suivent le contrat prévu de sa base.
+plan_base="$revision:bases/$1/attentes/contrat-prevu.yaml"
+plan_studio="$2/attentes/contrat-prevu.yaml"
+git -C "$racine" show "$plan_base" | awk '
+  /# début relecture$/ { bloc = "relecture"; next }
+  /# début signal$/ { bloc = "signal"; next }
+  /# fin (relecture|signal)$/ { bloc = ""; next }
+  NR == FNR {
+    if (bloc != "") {
+      sub("#/components/responses/Probleme", "#/components/responses/ProblemeInstantane")
+      texte[bloc] = texte[bloc] $0 "\n"
+    }
+    next
+  }
+  /# relecture de la base$/ { printf "%s", texte["relecture"]; next }
+  /# signal de la base$/ { printf "%s", texte["signal"]; next }
+  { print }
+' - "$plan_studio" > "$plan_studio.tmp"
+mv "$plan_studio.tmp" "$plan_studio"

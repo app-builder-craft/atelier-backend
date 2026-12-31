@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { banc, commande, donnees, service } from './banc.mjs'
-import { aVenir, ids } from './attentes.mjs'
+import { aVenir, horsContrat, ids } from './attentes.mjs'
 import { droitsExiges } from './preuves.mjs'
 
 const debut = performance.now()
@@ -51,6 +51,10 @@ async function bilan(attendus) {
     if (!essai) anomalie = 'absent'
     else if (cas.length !== 1) anomalie = 'en double'
     else if (essai.results.length > 1 || passage?.retry > 0) anomalie = 'rejoué'
+    else if (horsContrat.has(id) && essai.expectedStatus === 'skipped' && passage?.status === 'skipped') {
+      console.log(`${id} · sans objet · ${horsContrat.get(id)} absent du contrat prévu`)
+      continue
+    } else if (horsContrat.has(id)) anomalie = 'joué malgré son absence du contrat prévu'
     else if (essai.expectedStatus === 'skipped' || passage?.status === 'skipped') anomalie = 'sauté'
     else if (essai.expectedStatus !== 'passed' || !['passed', 'failed'].includes(passage?.status)) anomalie = 'interrompu ou marqué en échec'
     if (anomalie) {
@@ -89,7 +93,7 @@ async function bilan(attendus) {
     else erreur(`${id} · ${messages.some(m => m.includes('REFUS MANQUÉ')) ? 'REFUS MANQUÉ' : 'ATTENTE MANQUÉE'}\n${messages.join('\n')}`)
   }
   for (const e of resultat.errors) erreur(`PANNE DU BANC · ${e.message}`)
-  const exiges = attendus.length - aVenir.length
+  const exiges = attendus.length - aVenir.length - horsContrat.size
   console.log(`${joues}/${exiges} joués, ${reussis} réussis sur ${exiges}${aVenir.length ? ` · ${aVenir.length} à venir` : ''}`)
   for (const nom of droitsExiges) {
     if (!refus.has(nom)) erreur(`DROIT NON ÉPROUVÉ · ${nom} · aucun 403 avec une session valide`)

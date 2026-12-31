@@ -3,6 +3,47 @@ info: { title: Service, version: 0.1.0 }
 security: [{ Jeton: [] }]
 paths:
   /sessions:
+    # début relecture
+    get:
+      operationId: relireSession
+      x-stability-level: draft
+      x-session-refresh: { pollIntervalSeconds: 5, signalOperationId: signalSession }
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Projection courante de la session.
+          headers: &cacheSession
+            ETag: { required: true, schema: { type: string } }
+            Cache-Control: { required: true, schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [personne, menu, chemins]
+                properties:
+                  personne:
+                    type: object
+                    additionalProperties: false
+                    required: [identifiant]
+                    properties:
+                      identifiant: { type: string }
+                  menu:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [titre, chemin, actions]
+                      properties:
+                        titre: { type: string }
+                        chemin: { type: string }
+                        actions: { type: array, items: { type: string } }
+                  chemins: { type: array, items: { type: string } }
+        '304': { description: Projection inchangée, headers: *cacheSession }
+        '401': { $ref: '#/components/responses/Probleme' }
+        '500': { $ref: '#/components/responses/Probleme' }
+    # fin relecture
     post:
       operationId: entrer
       security: []
@@ -54,6 +95,23 @@ paths:
       responses:
         '204': { description: Session révoquée. }
         '401': { $ref: '#/components/responses/Probleme' }
+  # début signal
+  /sessions/signal:
+    get:
+      operationId: signalSession
+      x-stability-level: draft
+      responses:
+        '200':
+          description: Flux de demandes de relecture.
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: "event: relis\ndata:\n\n"
+        '401': { $ref: '#/components/responses/Probleme' }
+        '429': { $ref: '#/components/responses/Probleme' }
+        '500': { $ref: '#/components/responses/Probleme' }
+        '503': { $ref: '#/components/responses/Probleme' }
+  # fin signal
 components:
   securitySchemes:
     Jeton: { type: http, scheme: bearer }

@@ -174,6 +174,17 @@ T02 fixe le début de nord-au-debut exactement à l’instant de comparaison.
 La réservation par Nora reçoit 409 (`commence`) et laisse la base intacte.
 Jouer l’essai natif de la pile avec `./verifier`.
 
+## Relecture de session
+
+Les comptes fictifs des essais communs sont Nora et l’autre compte préparé. Les statuts, corps et effets qui suivent sont ceux des attentes communes.
+
+| ID | Acteur et état initial | Appel et réponse attendue | Effet en base |
+|---|---|---|---|
+| I01 <!-- contrat: GET /sessions --> | A connecté, même projection | `GET /sessions` avec Bearer → 200, réponse de connexion sans jeton, `ETag`, `Cache-Control: private, no-store`. Même appel avec `If-None-Match` correspondant → 304 vide et mêmes en-têtes. | Aucune écriture |
+| I02 <!-- contrat: GET /sessions/signal --> | A avec deux sessions et deux flux ouverts | `GET /sessions/signal` → 200 SSE, première trame `relis` vide. `DELETE /sessions` avec le premier jeton → 204. Premier flux → `relis` puis fin. `GET /sessions` conditionnel → 401 pour le premier jeton, 200 pour le second. | Seul le premier jeton est révoqué |
+| I03 <!-- contrat: GET /sessions/signal --> | A avec quatre flux simultanés sur une instance | Cinquième `GET /sessions/signal` avec son autre jeton → 429 avec `Retry-After: 5`. | Aucune écriture |
+| I04 <!-- contrat: GET /sessions/signal --> | A avec une session valide | Garder `GET /sessions/signal` ouvert. Après la première trame `relis`, recevoir un commentaire SSE à 15 s. | Aucune écriture |
+
 ## Opérations publiques
 
 - `POST /sessions` (C01)
@@ -182,3 +193,5 @@ Jouer l’essai natif de la pile avec `./verifier`.
 
 - `GET /creneaux` (L01)
 - `DELETE /sessions` (D01)
+- `GET /sessions` (I01)
+- `GET /sessions/signal` (I02)

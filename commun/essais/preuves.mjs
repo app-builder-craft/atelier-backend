@@ -6,14 +6,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { test as playwright } from '@playwright/test'
 import Ajv2020 from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
-import { parse } from 'yaml'
 import pg from 'pg'
-import { ouvertes } from './attentes.mjs'
+import { contratPrevu, ouvertes } from './attentes.mjs'
 import { banc, donnees, etat, service } from './banc.mjs'
 
 // Chaque réponse respecte le contrat gelé et celui que la pile publie pour l'écran.
 const contrats = {
-  prevu: parse(readFileSync(new URL('../attentes/contrat-prevu.yaml', import.meta.url), 'utf8')),
+  prevu: contratPrevu,
   publie: JSON.parse(readFileSync(new URL('../contrat.json', import.meta.url), 'utf8')),
 }
 const ajv = addFormats(new Ajv2020())
@@ -288,6 +287,9 @@ export class Service {
   }
   async sansSession() {
     verifierEnsemble(
+      ...prevues.filter(o => !o.brouillon).map(({ nom }) => () => {
+        exige(publiees.some(o => o.nom === nom), `${nom} · opération stable absente du contrat publié`, 'REFUS MANQUÉ')
+      }),
       ...publiees.map(({ nom, acces }) => () => {
         const prevue = prevues.find(o => o.nom === nom)
         exige(acces === prevue?.acces, `${nom} · accès publié : ${acces}, prévu : ${prevue?.acces ?? 'opération absente du contrat prévu'}`, 'REFUS MANQUÉ')

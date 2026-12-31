@@ -388,6 +388,7 @@ test('P09 Après redémarrage, refuser encore la réservation de Noe', async ({ 
 
 test.describe('Sessions de courte durée', () => {
   test.beforeAll(() => reglerSession(donnees.dureeSessionExpireeSecondes))
+  test.afterAll(() => reglerSession(donnees.dureeSessionSecondes))
   async function expire(studio) {
     const jeton = await studio.entrer('nora')
     const duree = donnees.dureeSessionExpireeSecondes * 1000

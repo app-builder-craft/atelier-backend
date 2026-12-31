@@ -3,6 +3,47 @@ info: { title: Service, version: 0.1.0 }
 security: [{ Jeton: [] }]
 paths:
   /sessions:
+    # début relecture
+    get:
+      operationId: relireSession
+      x-stability-level: draft
+      x-session-refresh: { pollIntervalSeconds: 5 }
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Projection courante de la session.
+          headers: &cacheSession
+            ETag: { required: true, schema: { type: string } }
+            Cache-Control: { required: true, schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [personne, menu, chemins]
+                properties:
+                  personne:
+                    type: object
+                    additionalProperties: false
+                    required: [identifiant]
+                    properties:
+                      identifiant: { type: string }
+                  menu:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [titre, chemin, actions]
+                      properties:
+                        titre: { type: string }
+                        chemin: { type: string }
+                        actions: { type: array, items: { type: string } }
+                  chemins: { type: array, items: { type: string } }
+        '304': { description: Projection inchangée, headers: *cacheSession }
+        '401': { $ref: '#/components/responses/Probleme' }
+        '500': { $ref: '#/components/responses/Probleme' }
+    # fin relecture
     post:
       operationId: entrer
       security: []
