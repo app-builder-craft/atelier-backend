@@ -1,6 +1,7 @@
 pub mod banc;
 pub mod base;
 pub mod http;
+mod instantane;
 mod metier;
 pub mod modeles;
 mod mots_de_passe;
@@ -68,12 +69,16 @@ async fn servir(duree_session: i32) -> Result<(), base::Erreur> {
     let hote = env::var("SERVICE_HOTE").unwrap_or_else(|_| "127.0.0.1".into());
     let ecoute = TcpListener::bind((hote.as_str(), port)).await?;
     let adresse = format!("http://{}", ecoute.local_addr()?);
+    let signaux = instantane::Signaux::default();
+    tokio::spawn(signaux.clone().ecouter());
     let (routeur, _) = http::routes();
-    let routeur = routeur.layer(Extension(http::Service {
-        base,
-        duree_session,
-        factice,
-    }));
+    let routeur = routeur
+        .layer(Extension(http::Service {
+            base,
+            duree_session,
+            factice,
+        }))
+        .layer(Extension(signaux));
     println!("{}", banc::annonce(&adresse));
     io::stdout().flush()?;
     axum::serve(ecoute, routeur).await?;

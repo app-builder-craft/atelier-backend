@@ -35,7 +35,7 @@ class SessionController extends Controller
                 abort(429, headers: ['Retry-After' => (string) (RateLimiter::availableIn($cle) + 1)]);
             }
 
-            $user = User::where('identifiant', $identifiant)->first();
+            $user = User::where('identifiant', $identifiant)->where('active', true)->first();
             DB::disconnect();
             $motDePasseValide = strlen($motDePasse) <= 72;
             $valide = Hash::check($motDePasseValide ? $motDePasse : '', $user->password ?? self::MOT_DE_PASSE_INCONNU);
@@ -51,10 +51,32 @@ class SessionController extends Controller
         $duree = (int) config('sanctum.duree_session');
         [$user, $jeton] = DB::transaction(function () use ($user, $duree): array {
             $compte = User::whereKey($user->getKey())->sharedLock()->first();
-            abort_if($compte === null || $compte->password !== $user->password, 401);
+            abort_if($compte === null || ! $compte->active || $compte->password !== $user->password, 401);
 
             return [$compte, $compte->createToken('session', ['*'], now()->addSeconds($duree))];
         });
+
+        return response()->json(['jeton' => (string) $jeton->plainTextToken, ...$this->projection($user)]);
+    }
+
+    /** Relit la projection de la session présentée. */
+    #[Reponse(304, 'Projection inchangée, corps vide.')]
+    #[Reponse(500, 'Erreur interne.', Probleme::MEDIA)]
+    public function show(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $projection = DB::transaction(fn () => $this->projection($user->relireSession()));
+        $reponse = response()->json($projection, 200, ['Cache-Control' => 'private, no-store']);
+        $reponse->setEtag(hash('sha256', (string) $reponse->getContent()), weak: true);
+        $reponse->isNotModified($request);
+
+        return $reponse;
+    }
+
+    /** @return array{personne: array{identifiant: string}, menu: list<array{titre: string, chemin: string, actions: list<string>}>, chemins: list<string>} */
+    private function projection(User $user): array
+    {
         /** @var list<array{titre: string, chemin: string, actions: list<string>}> $menu */
         $menu = [];
         foreach (config('service.menu', []) as $entree) {
@@ -68,14 +90,13 @@ class SessionController extends Controller
             ];
         }
 
-        return response()->json([
-            'jeton' => (string) $jeton->plainTextToken,
+        return [
             'personne' => ['identifiant' => (string) $user->identifiant],
             /** @var list<array{titre: string, chemin: string, actions: list<string>}> */
             'menu' => $menu,
             /** @var list<string> */
             'chemins' => array_column($menu, 'chemin'),
-        ]);
+        ];
     }
 
     /** Révoque le jeton présenté. */

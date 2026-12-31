@@ -101,6 +101,8 @@ internal static class Hote
             builder.Services.AddSingleton(source);
         builder.Services.AddSingleton<PasswordHasher<string>>();
         builder.Services.AddSingleton<Sessions>();
+        builder.Services.AddSingleton<Signaux>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<Signaux>());
         builder.Services.AddSingleton<IProblemDetailsWriter, Refus.Ecrivain>();
         builder.Services.AddProblemDetails();
         builder.Services.AddWebEncoders();
@@ -119,6 +121,7 @@ internal static class Hote
         app.UseAuthentication();
         app.UseAuthorization();
         Api.Routes(app);
+        Instantane.Routes(app);
         routes?.Invoke(app);
         return app;
     }

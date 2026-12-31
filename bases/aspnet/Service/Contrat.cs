@@ -32,7 +32,7 @@ internal static class Contrat
             document.Security = [new() { [new(SchemaJeton, document)] = [] }];
             var motifs = contexte.DescriptionGroups.SelectMany(groupe => groupe.Items)
                 .SelectMany(api => api.ActionDescriptor.EndpointMetadata.OfType<Refus.Motif>());
-            var types = Refus.Documentes.Concat(motifs).Select(service.Type).Distinct(StringComparer.Ordinal);
+            var types = Refus.Documentes.Concat(motifs).Where(motif => motif != Signaux.TropDeFlux && motif != Signaux.Indisponible).Select(service.Type).Distinct(StringComparer.Ordinal);
             ((OpenApiSchema)((OpenApiSchema)document.Components.Schemas!["ProblemDetails"]).Properties!["type"]).Enum =
                 types.Select(type => (JsonNode)JsonValue.Create(type)!).ToList();
             return Task.CompletedTask;
