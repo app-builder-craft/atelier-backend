@@ -1,4 +1,4 @@
-# atelier-backend
+# atelier-server
 
 Un guide et des essais pour construire un service Go, ASP.NET ou Axum.
 
