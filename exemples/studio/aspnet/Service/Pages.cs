@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.OpenApi;
 using Npgsql;
@@ -45,14 +46,11 @@ internal static class Pages
         catch (JsonException) { return []; }
     }
 
+    // Seul le premier produit HTTP annonce la version. Les droits se vérifient séparément.
     private static int VersionMobile(string agent)
     {
-        const string produit = "LuciolesAndroid/";
-        if (!agent.StartsWith(produit, StringComparison.Ordinal))
-            return 0;
-        var texte = agent[produit.Length..];
-        return texte.Length <= 10 && texte.All(char.IsAsciiDigit)
-            && int.TryParse(texte, NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? version : 0;
+        var produit = Regex.Match(agent, @"\A[!#$%&'*+.^_`|~0-9A-Za-z-]+/([0-9]+)(?:[ \t]|\z)");
+        return int.TryParse(produit.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? version : 0;
     }
 
     private static (Variante? Page, Refus.Motif? Motif) Choisir(IEnumerable<Variante> pages, string nom, string client, int version, bool droit)
