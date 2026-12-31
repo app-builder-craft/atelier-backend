@@ -24,7 +24,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          piles=(laravel go aspnet axum)
+          piles=(go aspnet axum)
           for dossier in exemples/studio/*/ bases/*/; do
             [ -d "$dossier" ] || continue
             nom=$(basename "$dossier")

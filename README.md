@@ -1,6 +1,6 @@
 # atelier-backend
 
-Un guide et des essais pour construire un service Laravel, Go, ASP.NET ou Axum.
+Un guide et des essais pour construire un service Go, ASP.NET ou Axum.
 
 ```sh
 ./creer.sh go ../mon-service
@@ -29,7 +29,6 @@ actions communs.
 | Écosystème | Fichiers suivis |
 | --- | --- |
 | `gomod` | `go.mod` et `go.sum` |
-| `composer` | `composer.json` et `composer.lock` |
 | `nuget`, `dotnet-sdk` | Projets NuGet de la solution et SDK de `global.json` |
 | `cargo` | `Cargo.toml` et `Cargo.lock` |
 | `bun` | `essais/package.json` et le verrou texte `essais/bun.lock` |
@@ -41,7 +40,7 @@ distantes. Les références locales `uses: ./…` et les URL `docker://` sont
 ignorées. Pour ajouter une image, déclare l’écosystème `docker` pour le dossier
 du Dockerfile, ou `docker-compose` pour celui du fichier Compose. Les bases
 emploient les binaires PostgreSQL et n’embarquent aucune image. Les versions
-dans les scripts et paramètres d’actions, telles que PostgreSQL, Node, PHP et
+dans les scripts et paramètres d’actions, telles que PostgreSQL, Node et
 `cargo-audit`, restent à vérifier à la source, ainsi que `rust-toolchain.toml`.
 [Écosystèmes GitHub](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories) · [Options Dependabot](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference) · [Lecture des actions composites](https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_fetcher.rb)
 

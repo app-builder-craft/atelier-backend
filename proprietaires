@@ -4,7 +4,6 @@ service attentes/*
 service contrat.json
 service service.go
 service src/metier.rs
-service routes/metier.php
 atelier README.md
 atelier PROFIL.md
 atelier AGENTS.md
@@ -13,7 +12,6 @@ partage .github/dependabot.yml
 atelier .github/*
 atelier verifier
 atelier Makefile
-atelier phpstan.neon
 partage essais/service.spec.mjs
 partage essais/package.json
 partage essais/bun.lock
