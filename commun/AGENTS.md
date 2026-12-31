@@ -26,6 +26,15 @@ Pour chaque ajout, ouvre trois PR.
 - Limite les tentatives de connexion. Les sessions expirent et se révoquent.
 - Lis [Écrire une opération](.agents/skills/ecrire-operation/SKILL.md).
 
+## Décrire une page
+
+Prends les [attentes de pages](attentes/PAGES.md). Valide chaque variante avant publication avec le schéma officiel épinglé hors ligne.
+
+Indique pour chaque variante la première version qui sait l’ouvrir. Parmi les variantes dont la première version est inférieure ou égale à celle du téléphone, prends la plus récente. La version doit être un entier positif. Si elle est illisible ou trop ancienne, omets la page du menu et réponds 406 à la lecture.
+
+Le service relie le nom du geste à l'opération métier existante ; aucune règle n'est recopiée dans la page.
+Déclare la lecture et le geste dans l’OpenAPI natif. Vérifie qu’après le retrait du droit, la réponse omet le champ, sa valeur et le bouton.
+
 ## Contrôler et remettre
 
 Exporte l’OpenAPI depuis le code et corrige les écarts à la source. L’export fait foi pour l’écran. Sur PostgreSQL jetable, lance dans cet ordre.

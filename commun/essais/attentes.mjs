@@ -8,7 +8,11 @@ function operation(nom) {
   return contratPrevu.paths[chemin]?.[methode.toLowerCase()]
 }
 
-const texte = readFileSync(new URL('../attentes/ATTENTES.md', import.meta.url), 'utf8')
+function lire(nom) {
+  return readFileSync(new URL('../attentes/' + nom, import.meta.url), 'utf8')
+}
+const textes = [lire('ATTENTES.md'), lire('PAGES.md')]
+const texte = textes.join('\n')
 const identifiant = /^([A-Z]{1,3}[0-9]{2,})(?:\s|$)/
 // Une règle compte où qu'elle soit écrite : une ligne de tableau qui commence par un identifiant.
 // Dans la partie Exemples, toute autre ligne de tableau est une erreur, jamais un oubli silencieux.
@@ -37,8 +41,8 @@ export const aVenir = lignes.filter(ligne => ligne.aVenir).map(({ id }) => id)
 
 // Les opérations ouvertes sont nommées, chacune avec son exemple : jamais un oubli.
 export function ouvertes(titre) {
-  const section = texte.split(new RegExp(`^## ${titre}\\s*$`, 'm'))[1]?.split(/^## /m)[0] ?? ''
-  const lignes = section.trim().split('\n').filter(ligne => ligne.startsWith('- '))
+  const sections = textes.flatMap(texte => texte.split(new RegExp(`^## ${titre}\\s*$`, 'm'))[1]?.split(/^## /m)[0] ?? '')
+  const lignes = sections.flatMap(section => section.trim().split('\n').filter(ligne => ligne.startsWith('- ')))
   return lignes.flatMap(ligne => {
     const entree = ligne.match(/^- `([A-Z]+ \/[^`]+)` \(([A-Z]{1,3}[0-9]{2,})(?:, \*\*à venir\*\*)?\)$/)
     if (!entree || !ids.includes(entree[2])) {
