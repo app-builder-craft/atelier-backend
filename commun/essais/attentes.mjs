@@ -1,4 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { parse } from 'yaml'
+
+export const contratPrevu = parse(readFileSync(new URL('../attentes/contrat-prevu.yaml', import.meta.url), 'utf8'))
+
+function operation(nom) {
+  const [methode, chemin] = nom.split(' ')
+  return contratPrevu.paths[chemin]?.[methode.toLowerCase()]
+}
 
 const texte = readFileSync(new URL('../attentes/ATTENTES.md', import.meta.url), 'utf8')
 const identifiant = /^([A-Z]{1,3}[0-9]{2,})(?:\s|$)/
@@ -11,22 +19,32 @@ const lignes = texte.split('\n').flatMap(ligne => {
   if (!brute.startsWith('|') && !(partie === 'Exemples' && brute.includes('|'))) return []
   const cellules = brute.replace(/^\||\|$/g, '').split('|').map(c => c.trim())
   const id = cellules[0].match(identifiant)?.[1]
-  if (id && cellules.length > 1) return [{ id, aVenir: cellules.some(c => c.includes('**à venir**')) }]
+  if (id && cellules.length > 1) {
+    const liee = cellules[0].match(/<!-- contrat: ([A-Z]+ \/[^ ]+) -->/)?.[1]
+    const prevue = liee && operation(liee)
+    return [{
+      id,
+      horsContrat: liee && !prevue ? liee : undefined,
+      aVenir: liee ? prevue?.['x-stability-level'] === 'draft' : cellules.some(c => c.includes('**à venir**')),
+    }]
+  }
   if (partie !== 'Exemples' || cellules[0] === 'ID' || cellules.every(c => /^:?-+:?$/.test(c))) return []
   throw new Error('ATTENTES.md · ligne d’exemple invalide · ' + brute)
 })
 export const ids = lignes.map(({ id }) => id)
+export const horsContrat = new Map(lignes.filter(ligne => ligne.horsContrat).map(ligne => [ligne.id, ligne.horsContrat]))
 export const aVenir = lignes.filter(ligne => ligne.aVenir).map(({ id }) => id)
 
 // Les opérations ouvertes sont nommées, chacune avec son exemple : jamais un oubli.
 export function ouvertes(titre) {
   const section = texte.split(new RegExp(`^## ${titre}\\s*$`, 'm'))[1]?.split(/^## /m)[0] ?? ''
   const lignes = section.trim().split('\n').filter(ligne => ligne.startsWith('- '))
-  return lignes.map(ligne => {
+  return lignes.flatMap(ligne => {
     const entree = ligne.match(/^- `([A-Z]+ \/[^`]+)` \(([A-Z]{1,3}[0-9]{2,})(?:, \*\*à venir\*\*)?\)$/)
     if (!entree || !ids.includes(entree[2])) {
       throw new Error('ATTENTE MANQUÉE · ' + titre + ' · opération sans cas HTTP dans ATTENTES.md · ' + ligne)
     }
-    return entree[1]
+    if (horsContrat.get(entree[2]) === entree[1]) return []
+    return [entree[1]]
   }).sort()
 }
