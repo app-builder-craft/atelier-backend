@@ -31,7 +31,7 @@ garde 'les attentes et leurs essais' accepte "$S/ATTENTES.md $S/essais/studio.sp
 garde 'les contrôles seuls' accepte ".github/workflows/verify.yml commun/essais/base-jetable.sh"
 garde 'un service et une attente' refuse "$S/go/api.go $S/ATTENTES.md"
 garde 'un service et le workflow' refuse "$S/go/api.go .github/workflows/verify.yml"
-garde 'un service et la base jetable' refuse "$S/laravel/routes/api.php commun/essais/base-jetable.sh"
+garde 'un service et la base jetable' refuse "$S/axum/src/main.rs commun/essais/base-jetable.sh"
 garde 'un service et les données' refuse "$S/aspnet/banc $S/donnees.json"
 garde 'un service nouveau et les essais' refuse "$S/rust/src/main.rs $S/essais/résumé.mjs"
 garde 'une base et le studio qui en vient' accepte "bases/go/main.go $S/go/metier.go"
@@ -92,7 +92,7 @@ unset -f gh
 # verify.yml : un vrai dépôt, un vrai commit de fusion à deux parents.
 depot=$travail/depot; mkdir -p "$depot"; cd "$depot"; git init -q -b main
 git config user.name essai; git config user.email essai@example.test
-mkdir -p $S/essais $S/laravel $S/go .github; touch $S/essais/a $S/laravel/a $S/go/a $S/ATTENTES.md $S/BANC.md $S/donnees.json .github/a AGENTS.md
+mkdir -p $S/essais $S/axum $S/go .github; touch $S/essais/a $S/axum/a $S/go/a $S/ATTENTES.md $S/BANC.md $S/donnees.json .github/a AGENTS.md
 git add -A; git commit -qm base
 portee() { # libellé, attendu, fichiers changés
   git checkout -q -B pr main; for f in $3; do mkdir -p "$(dirname "$f")"; echo x >> "$f"; done; git add -A; git commit -qm pr
@@ -103,11 +103,11 @@ portee() { # libellé, attendu, fichiers changés
 }
 portee 'Go seul' 'piles=["go"]' "$S/go/a"
 portee 'documentation seule' 'piles=[]' 'AGENTS.md profils/go.md'
-portee 'attentes' 'piles=["laravel","go"]' "$S/ATTENTES.md"
-portee 'essais, nom accentué' 'piles=["laravel","go"]' "$S/essais/résumé.mjs"
-portee 'contrôles' 'piles=["laravel","go"]' '.github/a'
+portee 'attentes' 'piles=["go","axum"]' "$S/ATTENTES.md"
+portee 'essais, nom accentué' 'piles=["go","axum"]' "$S/essais/résumé.mjs"
+portee 'contrôles' 'piles=["go","axum"]' '.github/a'
 portee 'service déclaré ajouté' 'piles=["aspnet"]' "$S/aspnet/a"
-portee 'Rust ajouté' 'piles=["axum"]' "$S/axum/src/main.rs"
+portee 'Rust seul' 'piles=["axum"]' "$S/axum/src/main.rs"
 portee 'base de Go seule' 'piles=["go"]' 'bases/go/main.go'
 portee 'base non déclarée' refus 'bases/inconnu/a'
 portee 'service non déclaré' 'refus' "$S/inconnu/a"

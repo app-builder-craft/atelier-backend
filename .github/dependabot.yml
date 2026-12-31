@@ -8,14 +8,6 @@ updates:
     groups:
       modules-go:
         patterns: ["*"]
-  - package-ecosystem: composer
-    directory: "/bases/laravel"
-    schedule:
-      interval: weekly
-    assignees: ["soumailakouda"]
-    groups:
-      paquets-php:
-        patterns: ["*"]
   - package-ecosystem: nuget
     directory: "/bases/aspnet"
     schedule:
@@ -51,7 +43,6 @@ updates:
       - "/commun/.github/workflows"
       - "/commun/.github/actions/verifier"
       - "/bases/go/.github/actions/outils"
-      - "/bases/laravel/.github/actions/outils"
       - "/bases/aspnet/.github/actions/outils"
     schedule:
       interval: weekly
