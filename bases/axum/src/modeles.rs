@@ -129,7 +129,7 @@ pub struct Personne {
 #[derive(Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EntreeMenu {
-    pub titre: &'static str,
-    pub chemin: &'static str,
+    pub titre: String,
+    pub chemin: String,
     pub actions: Vec<String>,
 }

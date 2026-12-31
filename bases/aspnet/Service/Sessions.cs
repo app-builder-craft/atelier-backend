@@ -13,7 +13,7 @@ internal sealed record Identite(string Personne, string Client, string Profil, b
 }
 internal sealed record Connexion(Session? Session, int? RetryAfter = null);
 
-internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> motsDePasse, PageMenu[] menu)
+internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> motsDePasse, PageMenu[] menu, MenuDecrit? menuDecrit = null)
 {
     private const int LimiteEchecs = 5;
     private const int FenetreSecondes = 60;
@@ -21,7 +21,7 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
 
     // Vérifier un mot de passe prend du temps, exprès. Aucune connexion à la base n'est
     // tenue pendant ce calcul : la limite est lue avant, puis relue avant d'écrire.
-    public async Task<Connexion> Entrer(Entree entree, int sessionSecondes, CancellationToken ct)
+    public async Task<Connexion> Entrer(Entree entree, int sessionSecondes, CancellationToken ct, string agent = "")
     {
         var cle = Empreinte(entree.Identifiant);
         string hash;
@@ -48,9 +48,16 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
         if (await Attente(connexion, transaction, cle, ct) is { } delai)
             return new(null, delai);
         await using var relire = Sql(connexion, transaction, """
-            SELECT profil FROM personnes WHERE identifiant = $1 AND mot_de_passe_hash = $2 AND active FOR SHARE
+            SELECT profil, client FROM personnes WHERE identifiant = $1 AND mot_de_passe_hash = $2 AND active FOR SHARE
             """, entree.Identifiant, hash);
-        var profil = accepte ? await relire.ExecuteScalarAsync(ct) as string : null;
+        string? profil = null;
+        var client = "";
+        if (accepte)
+        {
+            await using var lecteur = await relire.ExecuteReaderAsync(ct);
+            if (await lecteur.ReadAsync(ct))
+                (profil, client) = (lecteur.GetString(0), lecteur.GetString(1));
+        }
         if (profil is null)
         {
             await using var echec = Sql(connexion, transaction, """
@@ -71,15 +78,16 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
             """, Empreinte(jeton), entree.Identifiant, (double)sessionSecondes);
         await creation.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
-        var projection = Projeter(entree.Identifiant, profil);
+        var projection = Projeter(entree.Identifiant, profil, client, agent);
         return new(new(jeton, projection.Personne, projection.Menu, projection.Chemins));
     }
 
-    public Projection Projeter(string personne, string profil)
+    public Projection Projeter(string personne, string profil, string client = "", string agent = "")
     {
         var pages = menu.Where(page => page.Acces?.Accorde(profil) != false)
             .Select(page => new EntreeMenu(page.Titre, page.Chemin,
-                page.Actions.Where(droit => droit.Accorde(profil)).Select(droit => droit.Action).ToArray())).ToArray();
+                page.Actions.Where(droit => droit.Accorde(profil)).Select(droit => droit.Action).ToArray()))
+            .Concat(menuDecrit?.Invoke(agent, client, profil) ?? []).ToArray();
         return new(new(personne), pages, pages.Select(page => page.Chemin).ToArray());
     }
 

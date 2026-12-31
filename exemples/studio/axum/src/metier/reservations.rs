@@ -64,9 +64,7 @@ pub async fn reserver_en_session(
     acces: Acces,
     demande: Demande,
 ) -> Result<Reservation, Refus> {
-    if demande.creneau.is_empty() {
-        return Err(Refus::Invalide);
-    }
+    demande.valider()?;
     let identite = &acces.identite;
     let mut tx = base.begin().await?;
     let debut = sqlx::query_scalar::<_, OffsetDateTime>(

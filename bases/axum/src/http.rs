@@ -190,6 +190,7 @@ pub fn avec_droit(
 )]
 async fn entrer(
     Extension(service): Extension<Service>,
+    entetes: HeaderMap,
     ObjetJson(entree): ObjetJson<Entree>,
 ) -> Result<Json<Session>, Refus> {
     if entree.identifiant.is_empty() || entree.mot_de_passe.is_empty() {
@@ -200,6 +201,10 @@ async fn entrer(
         entree,
         service.duree_session,
         service.factice,
+        entetes
+            .get(header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or(""),
     )
     .await
     .map(Json)

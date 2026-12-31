@@ -24,7 +24,7 @@ internal static class Api
         var (entree, refus) = await Corps.Lire<Entree>(contexte.Request, ct);
         if (entree is null)
             return Refus.Resultat(refus!);
-        var connexion = await sessions.Entrer(entree, duree.Secondes, ct);
+        var connexion = await sessions.Entrer(entree, duree.Secondes, ct, contexte.Request.Headers.UserAgent.ToString());
         if (connexion.Session is { } session)
             return TypedResults.Ok(session);
         if (connexion.RetryAfter is { } delai)

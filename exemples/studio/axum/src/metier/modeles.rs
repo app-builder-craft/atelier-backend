@@ -2,11 +2,22 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
+use crate::probleme::Refus;
+
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Demande {
     #[schema(min_length = 1)]
     pub creneau: String,
+}
+
+impl Demande {
+    pub fn valider(&self) -> Result<(), Refus> {
+        if self.creneau.is_empty() || self.creneau.contains('\0') {
+            return Err(Refus::Invalide);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Serialize, ToSchema)]

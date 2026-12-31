@@ -13,6 +13,8 @@ type definition struct {
 	operations                func(huma.API, *sql.DB)
 	droits                    func(context.Context, lecteur, string) ([]string, error)
 	menu                      []rubrique
+	menuDecrit                func(agent, client string, droits []string) []EntreeMenu
+	pagesDecrites             int
 	motifs                    []motif
 	preparer                  func(context.Context, *sql.DB, []string) (any, error)
 	preuves                   map[string]preuve

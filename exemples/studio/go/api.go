@@ -49,6 +49,7 @@ type Reservation struct {
 
 func operationsStudio(api huma.API, db *sql.DB) {
 	s := studio{db: db}
+	s.pages(api)
 	huma.Register(api, huma.Operation{
 		Method: http.MethodGet, Path: "/creneaux", OperationID: "lister",
 		Description: "Liste les créneaux strictement futurs de son client dans l’ordre des débuts, y compris pour le lecteur. Ignore les paramètres de requête inconnus.",
