@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { banc, commande, donnees, service } from './banc.mjs'
 import { aVenir, horsContrat, ids } from './attentes.mjs'
@@ -117,6 +117,16 @@ try {
     postgres = data
     await commande('pg_ctl', ['-D', data, '-l', travail + '/postgres.log', '-t', '15', '-w',
       '-o', `-k ${travail} -p ${process.env.PGPORT} -c listen_addresses=`, 'start'])
+  }
+  const candidat = fileURLToPath(new URL('../pages/candidat.json', import.meta.url))
+  const pages = await access(candidat).then(() => true, erreur => {
+    if (erreur.code === 'ENOENT') return false
+    throw erreur
+  })
+  if (pages) {
+    const { publier } = await import('./publier-pages.mjs')
+    process.env.PAGES_PUBLIEES = travail + '/pages.json'
+    await publier(candidat, process.env.PAGES_PUBLIEES, new URL('../pages/politique.json', import.meta.url))
   }
   if (interruption) throw new Error(interruption)
   demarre = true

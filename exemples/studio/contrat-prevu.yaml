@@ -118,6 +118,78 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Probleme' }
+  /pages/{page}:
+    get:
+      operationId: lire-page
+      x-stability-level: draft
+      parameters: &parametre-page
+        - { in: path, name: page, required: true, schema: { type: string } }
+      responses:
+        '200': &page-a2ui
+          description: Page A2UI pour la personne connectée.
+          content:
+            application/a2ui+json:
+              schema: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/Identification' }
+        '403': { $ref: '#/components/responses/ProblemeInstantane' }
+        '404': { $ref: '#/components/responses/ProblemeInstantane' }
+        '406': { $ref: '#/components/responses/ProblemeInstantane' }
+        '500': { $ref: '#/components/responses/ProblemeInstantane' }
+  /pages/{page}/actions:
+    post:
+      operationId: agir-page
+      x-stability-level: draft
+      parameters: *parametre-page
+      requestBody:
+        required: true
+        content:
+          application/a2ui+json:
+            schema:
+              type: object
+              required: [version, action]
+              additionalProperties: false
+              properties:
+                version: { type: string, enum: [v0.9] }
+                action:
+                  type: object
+                  required: [name, surfaceId, sourceComponentId, timestamp, context]
+                  additionalProperties: false
+                  properties:
+                    name: { type: string }
+                    surfaceId: { type: string }
+                    sourceComponentId: { type: string }
+                    timestamp: { type: string, format: date-time }
+                    context:
+                      type: object
+                      required: [creneau]
+                      additionalProperties: false
+                      properties:
+                        creneau: { type: string, minLength: 1 }
+      responses:
+        '200': *page-a2ui
+        '400': { $ref: '#/components/responses/ProblemeInstantane' }
+        '401': { $ref: '#/components/responses/Identification' }
+        '403': { $ref: '#/components/responses/ProblemeInstantane' }
+        '404': { $ref: '#/components/responses/ProblemeInstantane' }
+        '406': { $ref: '#/components/responses/ProblemeInstantane' }
+        '409': { $ref: '#/components/responses/ProblemeInstantane' }
+        '413': { $ref: '#/components/responses/ProblemeInstantane' }
+        '415': { $ref: '#/components/responses/ProblemeInstantane' }
+        '422':
+          description: Geste invalide avec pointeurs JSON dans errors.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [type, title, status, errors]
+                properties:
+                  type: { type: string }
+                  title: { type: string }
+                  status: { type: integer }
+                  errors:
+                    type: object
+                    additionalProperties: { type: array, items: { type: string } }
+        '500': { $ref: '#/components/responses/ProblemeInstantane' }
   # signal de la base
 components:
   securitySchemes:

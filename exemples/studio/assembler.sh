@@ -27,3 +27,8 @@ git -C "$racine" show "$plan_base" | awk '
   { print }
 ' - "$plan_studio" > "$plan_studio.tmp"
 mv "$plan_studio.tmp" "$plan_studio"
+if git -C "$racine" cat-file -e "$studio/pages.json" 2>/dev/null; then
+    mkdir "$2/pages"
+    git -C "$racine" show "$studio/pages.json" > "$2/pages/candidat.json"
+    git -C "$racine" show "$studio/pages-politique.json" > "$2/pages/politique.json"
+fi

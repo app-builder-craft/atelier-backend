@@ -1,0 +1,244 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { horsContrat } from './attentes.mjs'
+import { verifierGeste, verifierPage, mediaPage } from './pages-a2ui.mjs'
+import { publier } from './publier-pages.mjs'
+import { test, demande, egal, exige, requete, verifier, banc } from './preuves.mjs'
+
+export function attendrePages(fixture) {
+  function cas(titre, essai) {
+    if (horsContrat.has(titre.split(' ', 1)[0])) test.skip(titre, async () => {})
+    else test(titre, async ({ api }) => {
+      exige(fixture, 'jeu de données des pages requis', 'PANNE DU BANC')
+      await essai(api)
+    })
+  }
+  function appel(jeton, page, { version = 18, accept = mediaPage, geste, type = mediaPage } = {}) {
+    const chemin = '/pages/' + page + (geste ? '/actions' : '')
+    const a = demande(geste ? 'POST' : 'GET', chemin, geste, jeton)
+    a.headers.accept = accept
+    a.headers['user-agent'] = fixture.agent + '/' + version
+    if (geste) a.headers['content-type'] = type
+    return a
+  }
+  async function succes(api, a, surface, actions = {}) {
+    const r = await api.envoyer(a)
+    const corps = verifier(r, a, 200, mediaPage)
+    verifierPage(corps, surface, actions)
+    egal(r.headers.get('cache-control')?.split(',').map(h => h.trim()).sort(), ['no-store', 'private'], 'page hors cache')
+    egal(r.headers.get('vary')?.toLowerCase().split(',').map(h => h.trim()).sort(),
+      ['accept', 'user-agent'], 'sélection par média et version')
+    return corps
+  }
+  function geste(valeur, changer = {}) {
+    const corps = { version: 'v0.9', action: {
+      name: fixture.action, surfaceId: fixture.formulaire, sourceComponentId: 'envoyer',
+      timestamp: '2026-12-31T12:00:00Z', context: { [fixture.champ]: valeur }, ...changer,
+    } }
+    verifierGeste(corps)
+    return corps
+  }
+  function valeurs(page) { return page.find(m => m.updateDataModel)?.updateDataModel.value }
+  const lire = (api, jeton, page, options) => succes(api, appel(jeton, page, options), page)
+  const actions = () => ({ [fixture.action]: { source: 'envoyer', champs: [fixture.champ] } })
+  const formulaire = (api, jeton) => succes(api, appel(jeton, fixture.formulaire),
+    fixture.formulaire, actions())
+  const agir = (jeton, valeur, options = {}) =>
+    appel(jeton, fixture.formulaire, { geste: geste(valeur), ...options })
+
+  cas('PG01 Lire la page permise', async api => {
+    const avant = await api.base()
+    const a = await api.entrer(fixture.membre)
+    exige(JSON.stringify(await lire(api, a, fixture.annonce)).includes(fixture.nouveau), 'annonce de la version courante')
+    egal(await api.base(), avant, 'lecture sans écriture')
+  })
+  cas('PG02 Refuser la page interdite', async api => {
+    const a = await api.entrer(fixture.lecteur)
+    await api.refus(appel(a, fixture.annonce), 403, 'interdit')
+  })
+  cas('PG03 Cacher la page de l’autre client comme une page inconnue', async api => {
+    const a = await api.entrer(fixture.membre)
+    const b = await api.entrer(fixture.autre)
+    await lire(api, b, fixture.etrangere)
+    const etrangere = await api.refus(appel(a, fixture.etrangere), 404, 'introuvable')
+    const absente = await api.refus(appel(a, 'absente'), 404, 'introuvable')
+    egal(etrangere.texte, absente.texte, 'même corps 404')
+  })
+  cas('PG04 Refuser la session révoquée avant la négociation', async api => {
+    const a = await api.entrer(fixture.membre)
+    await lire(api, a, fixture.annonce)
+    await api.sansEcriture(requete.sortir(a), undefined, 204)
+    await api.refus(appel(a, fixture.annonce, { accept: 'application/json' }), 401, 'identification')
+  })
+  cas('PG05 Refuser le média incompatible et respecter q=0', async api => {
+    const a = await api.entrer(fixture.membre)
+    for (const accept of ['application/json', mediaPage + ';q=0, */*;q=1']) {
+      await api.refus(appel(a, fixture.annonce, { accept }), 406, 'invalide')
+    }
+    await lire(api, a, fixture.annonce, { accept: 'application/*;q=0.5' })
+  })
+  cas('PG06 Retirer le droit entre lecture et geste et supprimer la donnée', async api => {
+    const a = await api.entrer(fixture.membre)
+    egal(valeurs(await formulaire(api, a))[fixture.champ], fixture.valeur, 'valeur personnelle initiale')
+    await banc('profil', fixture.membre, fixture.profilLecture)
+    const session = demande('GET', '/sessions', undefined, a)
+    session.headers['user-agent'] = fixture.agent + '/18'
+    const projection = verifier(await api.envoyer(session), session, 200, 'application/json')
+    egal(projection.menu.find(entree => entree.chemin === '/' + fixture.formulaire)?.actions, [], 'geste retiré du menu')
+    const reduite = JSON.stringify(await lire(api, a, fixture.formulaire))
+    for (const secret of [fixture.champ, fixture.valeur, 'Button', 'TextField', fixture.action, 'envoyer']) {
+      exige(!reduite.includes(secret), 'absence du champ, de sa valeur et du bouton')
+    }
+    await api.refus(agir(a, fixture.valeur), 403, 'interdit')
+  })
+  cas('PG07 Réserver et retrouver la page sans seconde écriture', async api => {
+    const a = await api.entrer(fixture.membre)
+    const avant = await api.base()
+    const page = await formulaire(api, a)
+    const aFaire = agir(a, valeurs(page)[fixture.champ])
+    const apres = await succes(api, aFaire, fixture.formulaire, actions())
+    exige(JSON.stringify(apres).includes(fixture.confirmation), 'page actualisée après la réservation')
+    const base = await api.base()
+    for (const table of fixture.tables) {
+      egal(base[table].length, avant[table].length + 1, 'écriture unique dans ' + table)
+      egal(base[table][0].personne, fixture.membre, 'écriture de la personne connectée')
+      egal(base[table][0][fixture.champ], fixture.valeur, 'écriture du créneau demandé')
+    }
+    await succes(api, aFaire, fixture.formulaire, actions())
+    egal(await api.base(), base, 'reprise sans écriture')
+  })
+  async function champRefuse(api, a, pointeur) {
+    const r = await api.refus(a, 422, 'invalide')
+    const erreurs = JSON.parse(r.texte).errors
+    exige(erreurs?.[pointeur]?.some(message => message.trim()), 'message pour ' + pointeur)
+  }
+  cas('PG08 Refuser la valeur invalide avec son pointeur', async api => {
+    const a = await api.entrer(fixture.membre)
+    await champRefuse(api, agir(a, ''), '/' + fixture.champ)
+  })
+  cas('PG09 Refuser le mauvais nom, la surface ou le bouton étranger', async api => {
+    const a = await api.entrer(fixture.membre)
+    for (const [propriete, valeur] of Object.entries({ name: 'inconnue', surfaceId: 'absente', sourceComponentId: 'absent' })) {
+      await champRefuse(api, agir(a, fixture.valeur, { geste: geste(fixture.valeur, { [propriete]: valeur }) }),
+        '/action/' + propriete)
+    }
+  })
+  cas('PG10 Refuser les champs supplémentaires du contexte et de l’enveloppe', async api => {
+    const a = await api.entrer(fixture.membre)
+    await champRefuse(api, agir(a, fixture.valeur, { geste: geste(fixture.valeur, {
+      context: { [fixture.champ]: fixture.valeur, client: 'invente' },
+    }) }), '/action/context')
+    await champRefuse(api, agir(a, fixture.valeur, { geste: { ...geste(fixture.valeur), superflu: true } }), '/action')
+  })
+  cas('PG11 Garder la page ancienne et projeter un menu compatible', async api => {
+    const avant = await api.base()
+    const membre = fixture.membre
+    const anciennes = [16, '18abc', '-1', '', '2147483648', '999999999999999999999']
+    const courantes = [fixture.annonce, fixture.formulaire]
+    let menuCourant
+    for (const [version, pages] of [[17, [fixture.annonce]], [18, courantes], [19, courantes],
+      ...anciennes.map(version => [version, []])]) {
+      const session = requete.entrer({ identifiant: membre, mot_de_passe: fixture.motDePasse })
+      session.headers['user-agent'] = fixture.agent + '/' + version
+      const projeter = p => {
+        const chemins = [...fixture.natif, ...pages.map(nom => '/' + nom)].sort()
+        egal([...p.chemins].sort(), chemins, 'chemins compatibles')
+        egal(p.menu.map(e => e.chemin).sort(), chemins, 'menu compatible')
+      }
+      const p = verifier(await api.envoyer(session), session, 200, 'application/json')
+      projeter(p)
+      if (version === 18) menuCourant = p.menu
+      if (version === 19) egal(p.menu, menuCourant, 'même menu en 18 et en 19')
+      const relire = demande('GET', '/sessions', undefined, p.jeton)
+      relire.headers['user-agent'] = session.headers['user-agent']
+      const relue = verifier(await api.envoyer(relire), relire, 200, 'application/json')
+      projeter(relue)
+      egal(relue.menu, p.menu, 'même menu à la connexion et à la relecture')
+    }
+    const a = await api.entrer(membre)
+    exige(JSON.stringify(await lire(api, a, fixture.annonce, { version: 17 })).includes(fixture.ancien), 'annonce conservée')
+    const annonce = await lire(api, a, fixture.annonce)
+    exige(JSON.stringify(annonce).includes(fixture.nouveau), 'annonce courante')
+    egal(await lire(api, a, fixture.annonce, { version: 19 }), annonce, 'même annonce en 18 et en 19')
+    egal(await succes(api, appel(a, fixture.formulaire, { version: 19 }), fixture.formulaire, actions()),
+      await formulaire(api, a), 'même formulaire en 18 et en 19')
+    for (const version of anciennes) {
+      await api.refus(appel(a, fixture.annonce, { version }), 406, 'invalide')
+    }
+    await api.refus(appel(a, fixture.formulaire, { version: 17 }), 406, 'invalide')
+    egal(await api.base(), avant, 'aucune écriture métier')
+  })
+  cas('PG12 Conserver la dernière bonne publication après refus', async api => {
+    const a = await api.entrer(fixture.membre)
+    const avant = await api.base()
+    const publication = process.env.PAGES_PUBLIEES
+    if (!publication) {
+      await lire(api, a, fixture.annonce)
+      throw new Error('Publication indisponible')
+    }
+    const page = await lire(api, a, fixture.annonce)
+    const dossier = await mkdtemp(join(dirname(publication), 'candidat-'))
+    const candidat = join(dossier, 'candidat.json')
+    const source = JSON.parse(await readFile(new URL('../pages/candidat.json', import.meta.url)))
+    const politique = new URL('../pages/politique.json', import.meta.url)
+    const ecran = source[fixture.variante]
+    const originale = structuredClone(source)
+    try {
+      for (const [changer, message] of [
+        [p => { p[fixture.variante].messages[1].updateComponents.components[0].variant = 17 }, /string|allowed values/],
+        [p => { p[fixture.variante].messages[1].updateComponents.components[0].text = { path: '/inexistant' } }, /Liaison/],
+        [p => { delete p[fixture.ancienneVariante] }, /Variante perdue/],
+        [p => { p[fixture.variante].messages[1].updateComponents.components[0].text = 'a'.repeat(17000) }, /volumineuse/],
+        [p => { p[fixture.variante].messages[1].updateComponents.components[0].text = 'Voir https://exemple.invalid' }, /adresse/],
+        [p => {
+          const composants = p[fixture.varianteAvecGeste].messages[1].updateComponents.components
+          composants.find(c => c.component === 'Button').action.event.name = 'autre'
+        }, /Action indisponible/],
+        [p => {
+          const composants = p[fixture.varianteAvecGeste].messages[1].updateComponents.components
+          composants[0].children.push('root')
+        }, /Arbre de composants/],
+      ]) {
+        const copie = structuredClone(source)
+        changer(copie)
+        await writeFile(candidat, JSON.stringify(copie))
+        let refus
+        try { await publier(candidat, publication, politique) } catch (erreur) { refus = erreur }
+        exige(message.test(refus?.message), 'publication invalide refusée')
+        egal(await lire(api, a, fixture.annonce), page, 'dernière bonne page encore servie')
+        egal(await api.base(), avant, 'publication sans écriture métier')
+      }
+      ecran.messages[1].updateComponents.components[0].text = 'Nouvelle annonce valide'
+      await writeFile(candidat, JSON.stringify(source))
+      await publier(candidat, publication, politique)
+      exige(JSON.stringify(await lire(api, a, fixture.annonce)).includes('Nouvelle annonce valide'), 'publication effective')
+      exige(JSON.stringify(await lire(api, a, fixture.annonce, { version: 17 })).includes(fixture.ancien), 'version ancienne toujours valide')
+    } finally {
+      await writeFile(candidat, JSON.stringify(originale))
+      await publier(candidat, publication, politique)
+      await rm(dossier, { recursive: true, force: true })
+    }
+  })
+  cas('PG13 Refuser le geste hors client, hors format ou révoqué', async api => {
+    const a = await api.entrer(fixture.membre)
+    const b = await api.entrer(fixture.autre)
+    await api.refus(agir(b, fixture.autreValeur), 404, 'introuvable')
+    await api.refus(agir(a, fixture.valeur, { accept: 'application/json' }), 406, 'invalide')
+    await api.refus(agir(a, fixture.valeur, { type: 'application/json' }), 415, 'invalide')
+    await api.sansEcriture(requete.sortir(a), undefined, 204)
+    await api.refus(agir(a, fixture.valeur), 401, 'identification')
+  })
+  cas('PG14 Borner la taille du geste à 16 Kio', async api => {
+    const a = await api.entrer(fixture.membre)
+    const gesteBorne = agir(a, fixture.valeur)
+    const taille = Buffer.byteLength(gesteBorne.body)
+    const limite = 16 * 1024
+    gesteBorne.body += ' '.repeat(limite - taille)
+    await api.refus({ ...gesteBorne, body: gesteBorne.body + ' ' }, 413, 'invalide')
+    const avant = await api.base()
+    await succes(api, gesteBorne, fixture.formulaire, actions())
+    const apres = await api.base()
+    for (const table of fixture.tables) egal(apres[table].length, avant[table].length + 1, 'geste à la borne traité')
+  })
+
+}
