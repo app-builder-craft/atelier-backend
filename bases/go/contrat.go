@@ -86,6 +86,11 @@ func motifsDeclares() []motif {
 func decrireReponses(_ *huma.OpenAPI, op *huma.Operation) {
 	// Huma ajoute « default » sans refus déclaré. Un écran ne sait lire que des statuts exacts.
 	delete(op.Responses, "default")
+	if op.OperationID == operationRelecture {
+		for _, nom := range []string{"ETag", "Cache-Control"} {
+			op.Responses["200"].Headers[nom].Required = true
+		}
+	}
 	invalides := map[int]string{
 		400: "Corps absent ou illisible", 408: "Délai de lecture du corps dépassé",
 		413: "Corps trop volumineux", 415: "Type de contenu non pris en charge",
@@ -151,7 +156,10 @@ func decrireSchemas(doc *huma.OpenAPI) {
 		types.Enum = append(types.Enum, m.probleme(m.statut).Type)
 	}
 
-	menu, chemins := schemas["Session"].Properties["menu"], schemas["Session"].Properties["chemins"]
+	for _, m := range []motif{tropDeFlux, signalIndisponible} {
+		ajouterEnum(schemas["ProblemeSignal"].Properties["type"], m.probleme(m.statut).Type)
+	}
+
 	entree := schemas["EntreeMenu"].Properties
 	minimum, maximum, maxActions := 0, len(projet.menu), 0
 	for _, r := range projet.menu {
@@ -165,9 +173,12 @@ func decrireSchemas(doc *huma.OpenAPI) {
 			ajouterEnum(entree["actions"].Items, action)
 		}
 	}
-	menu.MinItems, menu.MaxItems = &minimum, &maximum
-	chemins.MinItems, chemins.MaxItems = &minimum, &maximum
-	chemins.Items.Enum = entree["chemin"].Enum
+	for _, nom := range []string{"Session", "ProjectionSession"} {
+		menu, chemins := schemas[nom].Properties["menu"], schemas[nom].Properties["chemins"]
+		menu.MinItems, menu.MaxItems = &minimum, &maximum
+		chemins.MinItems, chemins.MaxItems = &minimum, &maximum
+		chemins.Items.Enum = entree["chemin"].Enum
+	}
 	entree["actions"].MaxItems = &maxActions
 }
 

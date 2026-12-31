@@ -113,6 +113,14 @@ pub struct Session {
 
 #[derive(Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct Projection {
+    pub personne: Personne,
+    pub menu: Vec<EntreeMenu>,
+    pub chemins: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Personne {
     #[schema(min_length = 1)]
     pub identifiant: String,

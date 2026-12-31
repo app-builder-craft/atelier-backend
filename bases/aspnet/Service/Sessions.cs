@@ -6,7 +6,11 @@ using static Atelier.Postgres;
 
 namespace Atelier;
 
-internal sealed record Identite(string Personne, string Client, string Profil, byte[] Empreinte);
+internal sealed record Identite(string Personne, string Client, string Profil, byte[] Empreinte)
+{
+    public long Debut { get; init; }
+    public TimeSpan DureeRestante { get; init; }
+}
 internal sealed record Connexion(Session? Session, int? RetryAfter = null);
 
 internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> motsDePasse, PageMenu[] menu)
@@ -27,7 +31,7 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
             if (await Attente(lecture, null, cle, ct) is { } attente)
                 return new(null, attente);
             await using var commande = Sql(lecture, null,
-                "SELECT mot_de_passe_hash FROM personnes WHERE identifiant = $1", entree.Identifiant);
+                "SELECT mot_de_passe_hash FROM personnes WHERE identifiant = $1 AND active", entree.Identifiant);
             await using var lecteur = await commande.ExecuteReaderAsync(ct);
             existe = await lecteur.ReadAsync(ct);
             hash = existe ? lecteur.GetString(0) : _hashInconnu;
@@ -44,7 +48,7 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
         if (await Attente(connexion, transaction, cle, ct) is { } delai)
             return new(null, delai);
         await using var relire = Sql(connexion, transaction, """
-            SELECT profil FROM personnes WHERE identifiant = $1 AND mot_de_passe_hash = $2 FOR SHARE
+            SELECT profil FROM personnes WHERE identifiant = $1 AND mot_de_passe_hash = $2 AND active FOR SHARE
             """, entree.Identifiant, hash);
         var profil = accepte ? await relire.ExecuteScalarAsync(ct) as string : null;
         if (profil is null)
@@ -67,10 +71,16 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
             """, Empreinte(jeton), entree.Identifiant, (double)sessionSecondes);
         await creation.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
+        var projection = Projeter(entree.Identifiant, profil);
+        return new(new(jeton, projection.Personne, projection.Menu, projection.Chemins));
+    }
+
+    public Projection Projeter(string personne, string profil)
+    {
         var pages = menu.Where(page => page.Acces?.Accorde(profil) != false)
             .Select(page => new EntreeMenu(page.Titre, page.Chemin,
                 page.Actions.Where(droit => droit.Accorde(profil)).Select(droit => droit.Action).ToArray())).ToArray();
-        return new(new(jeton, new(entree.Identifiant), pages, pages.Select(page => page.Chemin).ToArray()));
+        return new(new(personne), pages, pages.Select(page => page.Chemin).ToArray());
     }
 
     // Secondes à attendre après cinq échecs dans la dernière minute, sinon rien.
@@ -85,18 +95,25 @@ internal sealed class Sessions(NpgsqlDataSource source, PasswordHasher<string> m
         return await commande.ExecuteScalarAsync(ct) is int secondes ? Math.Max(1, secondes) : null;
     }
 
-    public async Task<Identite?> Identifier(string jeton, CancellationToken ct)
+    public Task<Identite?> Identifier(string jeton, CancellationToken ct) => Identifier(Empreinte(jeton), ct);
+
+    public async Task<Identite?> Identifier(byte[] empreinte, CancellationToken ct)
     {
-        var empreinte = Empreinte(jeton);
+        var debut = System.Diagnostics.Stopwatch.GetTimestamp();
         await using var connexion = await source.OpenConnectionAsync(ct);
         await using var commande = Sql(connexion, null, """
-            SELECT p.identifiant, p.client, p.profil
+            SELECT p.identifiant, p.client, p.profil,
+                   least(extract(epoch FROM s.expiration - clock_timestamp())::double precision, 300)
             FROM sessions s JOIN personnes p ON p.identifiant = s.personne
-            WHERE s.empreinte = $1 AND s.expiration > clock_timestamp()
+            WHERE s.empreinte = $1 AND s.expiration > clock_timestamp() AND p.active
             """, empreinte);
         await using var lecteur = await commande.ExecuteReaderAsync(ct);
         return await lecteur.ReadAsync(ct)
-            ? new(lecteur.GetString(0), lecteur.GetString(1), lecteur.GetString(2), empreinte) : null;
+            ? new(lecteur.GetString(0), lecteur.GetString(1), lecteur.GetString(2), empreinte)
+            {
+                Debut = debut,
+                DureeRestante = TimeSpan.FromSeconds(Math.Max(0, lecteur.GetDouble(3)))
+            } : null;
     }
 
     public async Task Sortir(Identite identite, CancellationToken ct)

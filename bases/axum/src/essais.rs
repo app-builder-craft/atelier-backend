@@ -222,7 +222,7 @@ async fn objets_imbriques_et_refus_communs() -> Result<(), Erreur> {
         reponse.headers()[header::CONTENT_TYPE],
         "application/problem+json"
     );
-    assert_eq!(reponse.headers()[header::ALLOW], "DELETE,POST");
+    assert_eq!(reponse.headers()[header::ALLOW], "DELETE,GET,HEAD,POST");
     Ok(())
 }
 

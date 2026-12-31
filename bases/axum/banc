@@ -86,7 +86,7 @@ demarrer() {
         adresse=$(sed -n 's/.*"adresses":\["\([^"]*\)".*/\1/p' "$etat/annonce")
         if [ -n "$adresse" ]; then
             code=$(curl --noproxy '*' --max-time 0.5 -s -o /dev/null -w '%{http_code}' "$adresse/sessions" || :)
-            if [ "$code" = 405 ]; then
+            if [ "$code" = 401 ]; then
                 cat "$etat/annonce"
                 return 0
             fi

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -25,6 +26,7 @@ var migrations embed.FS
 type service struct {
 	db              *sql.DB
 	sessionSecondes int
+	signaux         *signauxSession
 }
 
 type acteur struct {
@@ -95,7 +97,7 @@ func (s service) connecter(ctx context.Context, entree Entree) (Session, error) 
 		return Session{}, err
 	}
 
-	const lireSecret = "SELECT sel, empreinte FROM personnes WHERE identifiant = $1"
+	const lireSecret = "SELECT sel, empreinte FROM personnes WHERE identifiant = $1 AND active"
 	sel, secret := make([]byte, 16), make([]byte, sha256.Size)
 	err := s.db.QueryRowContext(ctx, lireSecret, entree.Identifiant).Scan(&sel, &secret)
 	connu := err == nil
@@ -151,17 +153,26 @@ func (s service) connecter(ctx context.Context, entree Entree) (Session, error) 
 		jetonHache[:], entree.Identifiant, s.sessionSecondes); err != nil {
 		return Session{}, err
 	}
-	var droits []string
-	if projet.droits != nil {
-		droits, err = projet.droits(ctx, tx, entree.Identifiant)
-		if err != nil {
-			return Session{}, err
-		}
+	projection, err := lireProjection(ctx, tx, entree.Identifiant)
+	if err != nil {
+		return Session{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Session{}, err
 	}
-	session := Session{jeton, Personne{entree.Identifiant}, []EntreeMenu{}, []string{}}
+	return Session{jeton, projection}, nil
+}
+
+func lireProjection(ctx context.Context, base lecteur, identifiant string) (ProjectionSession, error) {
+	var droits []string
+	if projet.droits != nil {
+		var err error
+		droits, err = projet.droits(ctx, base, identifiant)
+		if err != nil {
+			return ProjectionSession{}, err
+		}
+	}
+	session := ProjectionSession{Personne{identifiant}, []EntreeMenu{}, []string{}}
 	for _, rubrique := range projet.menu {
 		if rubrique.droit != "" && !slices.Contains(droits, rubrique.droit) {
 			continue
@@ -176,6 +187,22 @@ func (s service) connecter(ctx context.Context, entree Entree) (Session, error) 
 		session.Chemins = append(session.Chemins, rubrique.chemin)
 	}
 	return session, nil
+}
+
+func (s service) relire(ctx context.Context, a acteur) (ProjectionSession, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return ProjectionSession{}, err
+	}
+	defer tx.Rollback()
+	if err := relireAcces(ctx, tx, a, ""); err != nil {
+		return ProjectionSession{}, err
+	}
+	session, err := lireProjection(ctx, tx, a.identifiant)
+	if err != nil {
+		return ProjectionSession{}, err
+	}
+	return session, tx.Commit()
 }
 
 type lecteur interface {
@@ -202,17 +229,26 @@ func empreinte(texte string) [sha256.Size]byte {
 }
 
 func identifier(ctx context.Context, db lecteur, jeton [sha256.Size]byte) (acteur, error) {
+	a, _, err := identifierAvecExpiration(ctx, db, jeton)
+	return a, err
+}
+
+func identifierAvecExpiration(ctx context.Context, db lecteur, jeton [sha256.Size]byte) (acteur, time.Time, error) {
 	a := acteur{jeton: jeton}
+	depart := time.Now()
+	var secondes float64
 	err := db.QueryRowContext(ctx, `
-		SELECT p.identifiant, p.client
+		SELECT p.identifiant, p.client,
+		       least(extract(epoch FROM s.expiration - clock_timestamp())::double precision, $2)
 		FROM sessions s
 		JOIN personnes p ON p.identifiant = s.personne
-		WHERE s.jeton = $1 AND s.expiration > clock_timestamp()`, a.jeton[:],
-	).Scan(&a.identifiant, &a.client)
-	if errors.Is(err, sql.ErrNoRows) {
-		return acteur{}, identification
+		WHERE s.jeton = $1 AND s.expiration > clock_timestamp() AND p.active`,
+		a.jeton[:], dureeMaximaleFlux.Seconds(),
+	).Scan(&a.identifiant, &a.client, &secondes)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && secondes <= 0) {
+		return acteur{}, time.Time{}, identification
 	}
-	return a, err
+	return a, depart.Add(time.Duration(secondes * float64(time.Second))), err
 }
 
 // Relit l'accès dans la transaction, après le verrou de la cible.

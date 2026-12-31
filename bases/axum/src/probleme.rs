@@ -17,6 +17,8 @@ pub enum Refus {
     Introuvable,
     Metier(&'static Motif),
     TropDeTentatives(u64),
+    TropDeFlux,
+    SignalIndisponible,
     Interne,
 }
 
@@ -46,6 +48,8 @@ const INVALIDE: Motif = Motif::new("invalide", 422, "Demande invalide");
 const INTERDIT: Motif = Motif::new("interdit", 403, "Action interdite");
 const INTROUVABLE: Motif = Motif::new("introuvable", 404, "Ressource introuvable");
 const LIMITE: Motif = Motif::new("trop-de-tentatives", 429, "Trop de tentatives");
+const FLUX: Motif = Motif::new("trop-de-flux", 429, "Trop de flux");
+const SIGNAL: Motif = Motif::new("signal-indisponible", 503, "Signal indisponible");
 const INTERNE: Motif = Motif::new("erreur-interne", 500, "Erreur interne");
 
 #[derive(Serialize, ToSchema)]
@@ -53,6 +57,15 @@ const INTERNE: Motif = Motif::new("erreur-interne", 500, "Erreur interne");
 pub struct Probleme {
     #[serde(rename = "type")]
     motif: UriMotif,
+    title: &'static str,
+    status: u16,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProblemeSignal {
+    #[serde(rename = "type")]
+    motif: String,
     title: &'static str,
     status: u16,
 }
@@ -91,6 +104,8 @@ impl IntoResponse for Refus {
             Self::Introuvable => &INTROUVABLE,
             Self::Metier(motif) => motif,
             Self::TropDeTentatives(_) => &LIMITE,
+            Self::TropDeFlux => &FLUX,
+            Self::SignalIndisponible => &SIGNAL,
             Self::Interne => &INTERNE,
         };
         let (status, title) = match self {
@@ -100,15 +115,27 @@ impl IntoResponse for Refus {
             _ => (motif.statut, motif.titre),
         };
         let statut = StatusCode::from_u16(status).expect("statut HTTP déclaré");
-        let mut reponse = (
-            statut,
-            Json(Probleme {
-                motif: UriMotif(motif.uri()),
-                title,
-                status,
-            }),
-        )
-            .into_response();
+        let mut reponse = if matches!(self, Self::TropDeFlux | Self::SignalIndisponible) {
+            (
+                statut,
+                Json(ProblemeSignal {
+                    motif: motif.uri(),
+                    title,
+                    status,
+                }),
+            )
+                .into_response()
+        } else {
+            (
+                statut,
+                Json(Probleme {
+                    motif: UriMotif(motif.uri()),
+                    title,
+                    status,
+                }),
+            )
+                .into_response()
+        };
         let entetes = reponse.headers_mut();
         entetes.insert(
             header::CONTENT_TYPE,
@@ -120,6 +147,9 @@ impl IntoResponse for Refus {
             }
             Self::TropDeTentatives(secondes) => {
                 entetes.insert(header::RETRY_AFTER, secondes.into());
+            }
+            Self::TropDeFlux => {
+                entetes.insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
             }
             _ => {}
         }

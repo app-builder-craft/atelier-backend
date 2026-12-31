@@ -30,7 +30,11 @@ type EntreeMenu struct {
 }
 
 type Session struct {
-	Jeton    string       `json:"jeton" minLength:"1"`
+	Jeton string `json:"jeton" minLength:"1"`
+	ProjectionSession
+}
+
+type ProjectionSession struct {
 	Personne Personne     `json:"personne"`
 	Menu     []EntreeMenu `json:"menu" nullable:"false"`
 	Chemins  []string     `json:"chemins" nullable:"false"`
@@ -96,6 +100,11 @@ func publique(op *huma.Operation) bool {
 
 func (s service) autoriser(api huma.API, ctx huma.Context, suivant func(huma.Context)) {
 	op := ctx.Operation()
+	requete, annuler := context.WithTimeout(ctx.Context(), 12*time.Second)
+	defer annuler()
+	if op.OperationID != operationSignal {
+		ctx = huma.WithContext(ctx, requete)
+	}
 	var autorisations []string
 	ctx.EachHeader(func(nom, valeur string) {
 		if strings.EqualFold(nom, "Authorization") {
@@ -112,11 +121,11 @@ func (s service) autoriser(api huma.API, ctx huma.Context, suivant func(huma.Con
 	if len(autorisations) == 1 {
 		champs := strings.Fields(autorisations[0])
 		if len(champs) == 2 && strings.EqualFold(champs[0], "Bearer") {
-			a, err = identifier(ctx.Context(), s.db, empreinte(champs[1]))
+			a, err = identifier(requete, s.db, empreinte(champs[1]))
 		}
 	}
 	if err == nil {
-		err = verifierDroit(ctx.Context(), s.db, a, droitOperation(op))
+		err = verifierDroit(requete, s.db, a, droitOperation(op))
 	}
 	switch err {
 	case nil:
@@ -138,9 +147,7 @@ func apiService(routeur *http.ServeMux, s service) huma.API {
 		huma.WriteErr(api, humago.NewContext(nil, r, w), http.StatusNotFound, "")
 	})
 	api.UseMiddleware(func(ctx huma.Context, suivant func(huma.Context)) {
-		requete, annuler := context.WithTimeout(ctx.Context(), 12*time.Second)
-		defer annuler()
-		s.autoriser(api, huma.WithContext(ctx, requete), suivant)
+		s.autoriser(api, ctx, suivant)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -171,6 +178,9 @@ func apiService(routeur *http.ServeMux, s service) huma.API {
 		}
 		return &struct{}{}, nil
 	})
+
+	s.inscrireRelecture(api)
+	s.inscrireSignal(api)
 
 	if projet.operations != nil {
 		projet.operations(api, s.db)

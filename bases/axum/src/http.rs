@@ -64,7 +64,7 @@ fn extraire_jeton(entetes: &HeaderMap) -> Option<&str> {
 #[derive(Clone)]
 pub struct Acces {
     pub identite: Identite,
-    jeton: String,
+    pub(crate) jeton: String,
     droits: Vec<Droit>,
 }
 
@@ -229,11 +229,33 @@ pub fn routes() -> (Router, OpenApi) {
 pub(crate) fn assembler(protegees: OpenApiRouter, publiques: OpenApiRouter) -> (Router, OpenApi) {
     let (routeur, mut contrat) = protegees
         .routes(routes!(sortir))
+        .routes(routes!(crate::instantane::relire_session))
+        .routes(routes!(crate::instantane::signal_session))
         .route_layer(from_fn(authentifier))
         .merge(publiques)
         .routes(routes!(entrer))
         .split_for_parts();
 
+    // Utoipa n’a pas encore de champ typé pour Header.required.
+    if let Some(operation) = contrat
+        .paths
+        .paths
+        .get_mut("/sessions")
+        .and_then(|chemin| chemin.get.as_mut())
+    {
+        for reponse in operation.responses.responses.values_mut() {
+            if let utoipa::openapi::RefOr::T(reponse) = reponse {
+                for nom in ["ETag", "Cache-Control"] {
+                    if let Some(utoipa::openapi::RefOr::T(entete)) = reponse.headers.get_mut(nom) {
+                        entete
+                            .extensions
+                            .get_or_insert_default()
+                            .insert("required".into(), true.into());
+                    }
+                }
+            }
+        }
+    }
     contrat.info.title = metier::NOM.into();
     contrat.info.description = Some(metier::DESCRIPTION.into());
     contrat.info.version = env!("CARGO_PKG_VERSION").into();

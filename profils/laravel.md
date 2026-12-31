@@ -73,3 +73,5 @@ APP_ENV=local php artisan boost:install --guidelines --skills -n
 - Larastan demande souvent plus de mémoire : `--memory-limit=512M`.
 
 Pour une dépréciation consentie, place `@phpstan-ignore` avec l’identifiant exact et la raison entre parenthèses à l’appel. [PHPStan](https://phpstan.org/user-guide/ignoring-errors)
+
+La relecture conditionnelle toutes les cinq secondes suffit sur PHP-FPM, où chaque flux SSE occuperait un processus pendant toute la requête. Pour un signal instantané, Laravel propose [Reverb](https://laravel.com/docs/13.x/reverb), à exploiter dans un processus distinct avec des abonnements privés.
