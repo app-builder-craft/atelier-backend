@@ -95,7 +95,7 @@
             {
               "id": "root",
               "component": "Text",
-              "text": "Tu peux ouvrir Studio depuis le menu."
+              "text": "Tu ne peux plus réserver. Tu peux ouvrir Studio depuis le menu."
             }
           ]
         }
