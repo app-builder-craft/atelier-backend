@@ -408,6 +408,36 @@
                     "type": "object"
                   }
                 }
+              },
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "log_id",
+                    "states",
+                    "variables"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "log_id": {
+                      "type": "string"
+                    },
+                    "states": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "variables": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
               }
             }
           },
@@ -508,6 +538,36 @@
                   "type": "array",
                   "items": {
                     "type": "object"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "log_id",
+                    "states",
+                    "variables"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "log_id": {
+                      "type": "string"
+                    },
+                    "states": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "variables": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object"
+                      }
+                    }
                   }
                 }
               }

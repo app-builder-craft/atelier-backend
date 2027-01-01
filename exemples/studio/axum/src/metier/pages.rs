@@ -25,6 +25,7 @@ use crate::{
 };
 
 const MEDIA: &str = "application/a2ui+json";
+const MEDIA_DIVKIT: &str = "application/json";
 const FORMAT_PAGE: &Motif = &Motif::new("invalide", 406, "Format de page indisponible");
 const FORMAT_CORPS: &Motif = &Motif::new("invalide", 415, "Type de contenu non pris en charge");
 
@@ -36,6 +37,8 @@ struct Variante {
     depuis: i32,
     droit: bool,
     messages: Vec<Value>,
+    format: Option<String>,
+    divkit: Option<Value>,
 }
 
 async fn publiees() -> HashMap<String, Variante> {
@@ -122,9 +125,9 @@ pub async fn menu_decrit(
         .collect()
 }
 
-fn accepte(entetes: &HeaderMap) -> bool {
-    if !entetes.contains_key(header::ACCEPT) {
-        return true;
+fn qualite(entetes: &HeaderMap, attendu: &str, explicite: bool) -> f64 {
+    if !explicite && !entetes.contains_key(header::ACCEPT) {
+        return 1.0;
     }
     let mut meilleur = (-1, 0.0);
     for choix in entetes
@@ -137,9 +140,9 @@ fn accepte(entetes: &HeaderMap) -> bool {
             continue;
         };
         let rang = match media.essence_str() {
-            "*/*" => 0,
-            "application/*" => 1,
-            MEDIA => 2,
+            "*/*" if !explicite => 0,
+            "application/*" if !explicite => 1,
+            media if media == attendu => 2,
             _ => continue,
         };
         if media.params().any(|(nom, _)| nom != "q") {
@@ -155,7 +158,7 @@ fn accepte(entetes: &HeaderMap) -> bool {
             meilleur = (rang, q);
         }
     }
-    meilleur.1 > 0.0
+    meilleur.1
 }
 
 async fn ouvrir(
@@ -163,7 +166,7 @@ async fn ouvrir(
     entetes: &HeaderMap,
     page: &str,
     geste: bool,
-) -> Result<(Vec<Value>, bool), Refus> {
+) -> Result<(Value, &'static str, bool), Refus> {
     let droit = identite.exiger(RESERVER).is_ok();
     let agent = entetes
         .get(header::USER_AGENT)
@@ -174,10 +177,19 @@ async fn ouvrir(
     if geste && !page.geste() {
         return Err(Refus::Interdit);
     }
-    if !accepte(entetes) {
+    let a2ui = qualite(entetes, MEDIA, false);
+    if page.format.as_deref() == Some("divkit")
+        && let Some(carte) = &page.divkit
+    {
+        let divkit = qualite(entetes, MEDIA_DIVKIT, true);
+        if divkit > 0.0 && divkit >= a2ui {
+            return Ok((carte.clone(), MEDIA_DIVKIT, page.geste()));
+        }
+    }
+    if a2ui == 0.0 {
         return Err(Refus::Metier(FORMAT_PAGE));
     }
-    Ok((page.messages.clone(), page.geste()))
+    Ok((Value::Array(page.messages.clone()), MEDIA, page.geste()))
 }
 
 pub fn routes() -> OpenApiRouter {
@@ -189,7 +201,8 @@ pub fn routes() -> OpenApiRouter {
 #[utoipa::path(get, path = "/pages/{page}", operation_id = "lire-page",
     params(("page" = String, Path)),
     responses(
-        (status = 200, description = "Page A2UI", body = [Object], content_type = "application/a2ui+json"),
+        (status = 200, description = "Page A2UI ou DivKit",
+            content(([Object] = "application/a2ui+json"), (Object = "application/json"))),
         (status = 401, body = Probleme, content_type = "application/problem+json", headers(("WWW-Authenticate" = String))),
         (status = 403, body = Probleme, content_type = "application/problem+json"),
         (status = 404, body = Probleme, content_type = "application/problem+json"),
@@ -203,7 +216,8 @@ async fn lire(
     Extension(acces): Extension<Acces>,
     entetes: HeaderMap,
 ) -> Result<Response, Refus> {
-    let (mut document, donnees) = ouvrir(&acces.identite, &entetes, &page, false).await?;
+    let (mut document, representation, donnees) =
+        ouvrir(&acces.identite, &entetes, &page, false).await?;
     if donnees {
         let creneaux = reservations::lister(&service.base, acces.identite).await?;
         let valeurs = creneaux.first().map_or_else(
@@ -212,7 +226,7 @@ async fn lire(
         );
         valeurs_page(&mut document, valeurs);
     }
-    Ok(repondre(document))
+    Ok(repondre(document, representation))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -256,7 +270,8 @@ struct ProblemeGeste {
     params(("page" = String, Path)),
     request_body(content = GestePage<Demande>, content_type = "application/a2ui+json"),
     responses(
-        (status = 200, description = "Page actualisée", body = [Object], content_type = "application/a2ui+json"),
+        (status = 200, description = "Page actualisée",
+            content(([Object] = "application/a2ui+json"), (Object = "application/json"))),
         (status = 400, body = Probleme, content_type = "application/problem+json"),
         (status = 401, body = Probleme, content_type = "application/problem+json", headers(("WWW-Authenticate" = String))),
         (status = 403, body = Probleme, content_type = "application/problem+json"),
@@ -276,7 +291,7 @@ async fn agir(
     entetes: HeaderMap,
     octets: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Refus> {
-    let (mut document, _) = ouvrir(&acces.identite, &entetes, &page, true).await?;
+    let (mut document, representation, _) = ouvrir(&acces.identite, &entetes, &page, true).await?;
     acces.exiger(RESERVER)?;
     let media = entetes
         .get(header::CONTENT_TYPE)
@@ -305,11 +320,26 @@ async fn agir(
         &mut document,
         json!({"creneau": confirmation.creneau, "etat": confirmation.etat}),
     );
-    Ok(repondre(document))
+    Ok(repondre(document, representation))
 }
 
-fn valeurs_page(document: &mut [Value], valeurs: Value) {
-    if let Some(modele) = document.iter_mut().find_map(|message| {
+fn valeurs_page(document: &mut Value, valeurs: Value) {
+    if let Some(variables) = document.get_mut("variables").and_then(Value::as_array_mut) {
+        for variable in variables {
+            if let Some(valeur) = variable
+                .get("name")
+                .and_then(Value::as_str)
+                .and_then(|nom| valeurs.get(nom))
+            {
+                variable["value"] = valeur.clone();
+            }
+        }
+        return;
+    }
+    let Some(messages) = document.as_array_mut() else {
+        return;
+    };
+    if let Some(modele) = messages.iter_mut().find_map(|message| {
         message
             .get_mut("updateDataModel")?
             .get_mut("value")?
@@ -356,10 +386,10 @@ fn invalider(pointeur: &str) -> Response {
     ).into_response()
 }
 
-fn repondre(document: Vec<Value>) -> Response {
+fn repondre(document: Value, media: &'static str) -> Response {
     (
         [
-            (header::CONTENT_TYPE, MEDIA),
+            (header::CONTENT_TYPE, media),
             (header::CACHE_CONTROL, "private, no-store"),
             (header::VARY, "Accept, User-Agent"),
         ],

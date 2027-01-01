@@ -76,7 +76,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Page A2UI",
+            "description": "Page A2UI ou DivKit",
             "content": {
               "application/a2ui+json": {
                 "schema": {
@@ -84,6 +84,11 @@
                   "items": {
                     "type": "object"
                   }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -176,6 +181,11 @@
                   "items": {
                     "type": "object"
                   }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
