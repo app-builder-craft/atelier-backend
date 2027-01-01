@@ -1,3 +1,4 @@
+import './langues-studio.mjs'
 import './studio.spec.mjs'
 import './attentes-instantane.mjs'
 import { attendrePages } from './attentes-pages.mjs'

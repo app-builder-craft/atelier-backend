@@ -8,6 +8,11 @@ studio="$revision:exemples/studio"
 git -C "$racine" archive "$studio/$1" | tar -xf - -C "$2"
 git -C "$racine" archive --prefix=essais/ "$studio/essais" | tar -xf - -C "$2"
 git -C "$racine" archive --prefix=attentes/ "$studio" ATTENTES.md contrat-prevu.yaml donnees.json | tar -xf - -C "$2"
+for fichier in langues.json textes-studio.json; do
+    if git -C "$racine" cat-file -e "$studio/$fichier" 2>/dev/null; then
+        git -C "$racine" show "$studio/$fichier" > "$2/$fichier"
+    fi
+done
 # Les opérations de session du studio suivent le contrat prévu de sa base.
 plan_base="$revision:bases/$1/attentes/contrat-prevu.yaml"
 plan_studio="$2/attentes/contrat-prevu.yaml"
