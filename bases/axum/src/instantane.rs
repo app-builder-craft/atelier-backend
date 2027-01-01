@@ -137,8 +137,9 @@ impl Signaux {
 pub(crate) async fn relire_session(
     Extension(acces): Extension<Acces>,
     entetes: HeaderMap,
+    Extension(langue): Extension<crate::langues::Langue>,
 ) -> Result<Response, Refus> {
-    let projection = acces
+    let mut projection = acces
         .identite
         .projection(
             entetes
@@ -147,8 +148,12 @@ pub(crate) async fn relire_session(
                 .unwrap_or(""),
         )
         .await;
+    langue.menu(&mut projection.menu);
     let octets = serde_json::to_vec(&projection).map_err(|_| Refus::Interne)?;
-    let etag = format!("W/\"{}\"", empreinte(&octets));
+    let source = langue
+        .autre()
+        .map(|nom| [nom.as_bytes(), b"\0", &octets].concat());
+    let etag = format!("W/\"{}\"", empreinte(source.as_deref().unwrap_or(&octets)));
     let meme = entetes
         .get_all(header::IF_NONE_MATCH)
         .iter()

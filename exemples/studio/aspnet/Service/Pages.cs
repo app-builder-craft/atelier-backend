@@ -45,8 +45,10 @@ internal static class Pages
         Dictionary<string, object>[] States,
         Dictionary<string, object>[]? Variables);
 
+    private sealed record Traduction(JsonArray Messages, JsonObject? Divkit);
+
     private sealed record Variante(string Surface, string Client, int Depuis, bool Droit, JsonArray Messages,
-        string? Titre, string? Format, JsonObject? Divkit)
+        string? Titre, string? Format, JsonObject? Divkit, Dictionary<string, Traduction>? Traductions)
     {
         public bool Geste => Surface == "reservation" && Droit;
     }
@@ -112,6 +114,12 @@ internal static class Pages
             return (null, Media, false, refus);
         if (geste && !variante.Geste)
             return (null, Media, false, Refus.Interdit);
+        if (Langues.De(ctx) is { } langue && langue != "fr")
+        {
+            if (variante.Traductions?.GetValueOrDefault(langue) is not { } traduction)
+                return (null, Media, false, Format);
+            variante = variante with { Messages = traduction.Messages, Divkit = traduction.Divkit };
+        }
         var a2ui = Qualite(ctx.Request, Media);
         if (variante is { Format: "divkit", Divkit: { } carte })
         {
@@ -131,13 +139,13 @@ internal static class Pages
         {
             var creneaux = await new Operations(source).Lister(ctx.Features.Get<Identite>()!, ct);
             var premier = creneaux.FirstOrDefault();
-            Valeurs(document, premier?.Reference ?? "", premier?.Etat switch
+            Valeurs(document, premier?.Reference ?? "", Langues.Texte(ctx, premier?.Etat switch
             {
                 EtatCreneau.Moi => "réservé par moi",
                 EtatCreneau.Autre => "réservé",
                 EtatCreneau.Libre => "libre",
                 _ => "Aucun créneau",
-            });
+            }));
         }
         return Repondre(ctx, document, representation);
     }
@@ -181,7 +189,7 @@ internal static class Pages
                 return Invalider("/creneau", "Ce créneau a commencé.");
             return Refus.Resultat(refus);
         }
-        Valeurs(document, demande.Creneau, "réservé par moi");
+        Valeurs(document, demande.Creneau, Langues.Texte(ctx, "réservé par moi"));
         return Repondre(ctx, document, representation);
     }
 

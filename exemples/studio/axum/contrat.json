@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Studio des lucioles",
-    "description": "Service fictif de créneaux de 30 minutes. Les débuts sont en UTC (Z). Les paramètres de requête sont ignorés. Les corps JSON de requête sont fermés. Les listes et en-têtes préservent l’identité du titulaire et la confidentialité des données des autres clients.",
+    "description": "Service fictif de créneaux de 30 minutes. Les débuts sont en UTC (Z). Les paramètres de requête sont ignorés. Les corps JSON de requête sont fermés. Les listes et en-têtes préservent l’identité du titulaire et la confidentialité des données des autres clients. Accept-Language choisit la langue des textes (français par défaut).",
     "version": "0.1.0"
   },
   "servers": [

@@ -1,0 +1,13 @@
+{
+  "Action interdite": {"en": "Action forbidden"},
+  "Corps trop volumineux": {"en": "Request body too large"},
+  "Demande invalide": {"en": "Invalid request"},
+  "Erreur interne": {"en": "Internal error"},
+  "Identification requise": {"en": "Sign-in required"},
+  "Méthode non autorisée": {"en": "Method not allowed"},
+  "Ressource introuvable": {"en": "Resource not found"},
+  "Signal indisponible": {"en": "Signal unavailable"},
+  "Trop de flux": {"en": "Too many streams"},
+  "Trop de tentatives": {"en": "Too many attempts"},
+  "Type de contenu non pris en charge": {"en": "Unsupported content type"}
+}

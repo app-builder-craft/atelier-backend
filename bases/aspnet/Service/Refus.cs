@@ -47,6 +47,12 @@ internal static class Refus
         {
             if (context.ProblemDetails.Status == 401)
                 context.HttpContext.Response.Headers.WWWAuthenticate = Jeton.Schema;
+            var ctx = context.HttpContext;
+            if (context.ProblemDetails.Title is { } titre) context.ProblemDetails.Title = Langues.Texte(ctx, titre);
+            if (context.ProblemDetails.Detail is { } detail) context.ProblemDetails.Detail = Langues.Texte(ctx, detail);
+            if (context.ProblemDetails.Extensions.TryGetValue("errors", out var champs) && champs is Dictionary<string, string[]> erreurs)
+                foreach (var (champ, messages) in erreurs.ToArray())
+                    erreurs[champ] = messages.Select(message => Langues.Texte(ctx, message)).ToArray();
             context.ProblemDetails.Type = $"{service.Prefixe}:{context.ProblemDetails.Type}";
             return new(context.HttpContext.Response.WriteAsJsonAsync(context.ProblemDetails,
                 options: null, contentType: "application/problem+json", cancellationToken: context.HttpContext.RequestAborted));

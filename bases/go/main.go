@@ -95,6 +95,9 @@ func commande(args []string) error {
 }
 
 func servir(demarrage context.Context, duree int, pret string) error {
+	if err := chargerLangues(); err != nil {
+		return err
+	}
 	arret, fermer := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer fermer()
 
@@ -111,7 +114,7 @@ func servir(demarrage context.Context, duree int, pret string) error {
 	signaux := nouveauxSignaux()
 	apiService(routeur, service{db: db, sessionSecondes: duree, signaux: signaux})
 	serveur := &http.Server{
-		Handler:           routeur,
+		Handler:           languesHTTP(routeur),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       30 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return arret },

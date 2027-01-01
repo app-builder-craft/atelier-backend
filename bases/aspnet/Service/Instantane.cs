@@ -75,8 +75,11 @@ internal static class Instantane
     {
         var identite = contexte.Features.Get<Identite>()!;
         var projection = sessions.Projeter(identite.Personne, identite.Profil, identite.Client, contexte.Request.Headers.UserAgent.ToString());
+        projection = projection with { Menu = Langues.Menu(contexte, projection.Menu) };
         var octets = JsonSerializer.SerializeToUtf8Bytes(projection, Json);
-        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(SHA256.HashData(octets))}\"", isWeak: true);
+        var empreinte = Langues.De(contexte) is { } langue && langue != "fr"
+            ? System.Text.Encoding.UTF8.GetBytes(langue + "\0").Concat(octets).ToArray() : octets;
+        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(SHA256.HashData(empreinte))}\"", isWeak: true);
         var identique = contexte.Request.GetTypedHeaders().IfNoneMatch.Any(
             valeur => valeur.Equals(EntityTagHeaderValue.Any) || valeur.Compare(etag, useStrongComparison: false));
         contexte.Response.GetTypedHeaders().ETag = etag;

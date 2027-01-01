@@ -19,7 +19,7 @@ internal static class Contrat
             VerifierRoutes(document, contexte.ApplicationServices.GetRequiredService<EndpointDataSource>());
             document.Info.Title = service.Nom;
             document.Info.Version = "0.1.0";
-            document.Info.Description = service.Description;
+            document.Info.Description = (service.Description + " Accept-Language choisit la langue des textes (français par défaut).").Trim();
             document.Servers = [new() { Url = service.Adresse }];
             document.Components ??= new();
             document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();

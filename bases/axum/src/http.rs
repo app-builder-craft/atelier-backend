@@ -190,6 +190,7 @@ pub fn avec_droit(
 )]
 async fn entrer(
     Extension(service): Extension<Service>,
+    Extension(langue): Extension<crate::langues::Langue>,
     entetes: HeaderMap,
     ObjetJson(entree): ObjetJson<Entree>,
 ) -> Result<Json<Session>, Refus> {
@@ -207,7 +208,10 @@ async fn entrer(
             .unwrap_or(""),
     )
     .await
-    .map(Json)
+    .map(|mut session| {
+        langue.menu(&mut session.menu);
+        Json(session)
+    })
 }
 
 /// Révoque uniquement la session présentée.
@@ -262,7 +266,10 @@ pub(crate) fn assembler(protegees: OpenApiRouter, publiques: OpenApiRouter) -> (
         }
     }
     contrat.info.title = metier::NOM.into();
-    contrat.info.description = Some(metier::DESCRIPTION.into());
+    contrat.info.description = Some(format!(
+        "{} Accept-Language choisit la langue des textes (français par défaut).",
+        metier::DESCRIPTION
+    ));
     contrat.info.version = env!("CARGO_PKG_VERSION").into();
     contrat.info.contact = None;
     contrat.info.license = None;
@@ -277,6 +284,7 @@ pub(crate) fn assembler(protegees: OpenApiRouter, publiques: OpenApiRouter) -> (
         );
     let routeur = routeur
         .method_not_allowed_fallback(|| async { Refus::Methode })
-        .fallback(|| async { Refus::Introuvable });
+        .fallback(|| async { Refus::Introuvable })
+        .layer(from_fn(crate::langues::traiter));
     (routeur, contrat)
 }

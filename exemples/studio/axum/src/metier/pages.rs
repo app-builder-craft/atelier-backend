@@ -20,6 +20,7 @@ use super::{COMMENCE, OCCUPE, RESERVER, modeles::Demande, reservations};
 use crate::{
     base::Identite,
     http::{Acces, Path, Service},
+    langues::Langue,
     modeles::{EntreeMenu, ObjetJson},
     probleme::{Motif, Probleme, Refus},
 };
@@ -38,6 +39,14 @@ struct Variante {
     droit: bool,
     messages: Vec<Value>,
     format: Option<String>,
+    divkit: Option<Value>,
+    #[serde(default)]
+    traductions: HashMap<String, Traduction>,
+}
+
+#[derive(Deserialize)]
+struct Traduction {
+    messages: Vec<Value>,
     divkit: Option<Value>,
 }
 
@@ -166,6 +175,7 @@ async fn ouvrir(
     entetes: &HeaderMap,
     page: &str,
     geste: bool,
+    langue: Langue,
 ) -> Result<(Value, &'static str, bool), Refus> {
     let droit = identite.exiger(RESERVER).is_ok();
     let agent = entetes
@@ -177,9 +187,18 @@ async fn ouvrir(
     if geste && !page.geste() {
         return Err(Refus::Interdit);
     }
+    let (messages, carte) = if let Some(nom) = langue.autre() {
+        let traduction = page
+            .traductions
+            .get(nom)
+            .ok_or(Refus::Metier(FORMAT_PAGE))?;
+        (&traduction.messages, &traduction.divkit)
+    } else {
+        (&page.messages, &page.divkit)
+    };
     let a2ui = qualite(entetes, MEDIA, false);
     if page.format.as_deref() == Some("divkit")
-        && let Some(carte) = &page.divkit
+        && let Some(carte) = carte
     {
         let divkit = qualite(entetes, MEDIA_DIVKIT, true);
         if divkit > 0.0 && divkit >= a2ui {
@@ -189,7 +208,7 @@ async fn ouvrir(
     if a2ui == 0.0 {
         return Err(Refus::Metier(FORMAT_PAGE));
     }
-    Ok((Value::Array(page.messages.clone()), MEDIA, page.geste()))
+    Ok((Value::Array(messages.clone()), MEDIA, page.geste()))
 }
 
 pub fn routes() -> OpenApiRouter {
@@ -214,17 +233,18 @@ async fn lire(
     Path(page): Path<String>,
     Extension(service): Extension<Service>,
     Extension(acces): Extension<Acces>,
+    Extension(langue): Extension<Langue>,
     entetes: HeaderMap,
 ) -> Result<Response, Refus> {
     let (mut document, representation, donnees) =
-        ouvrir(&acces.identite, &entetes, &page, false).await?;
+        ouvrir(&acces.identite, &entetes, &page, false, langue).await?;
     if donnees {
         let creneaux = reservations::lister(&service.base, acces.identite).await?;
         let valeurs = creneaux.first().map_or_else(
             || json!({"creneau": "", "etat": "Aucun créneau"}),
             |c| json!({"creneau": c.creneau, "etat": c.etat}),
         );
-        valeurs_page(&mut document, valeurs);
+        valeurs_page(&mut document, valeurs, langue);
     }
     Ok(repondre(document, representation))
 }
@@ -287,10 +307,12 @@ async fn agir(
     Path(page): Path<String>,
     Extension(service): Extension<Service>,
     Extension(mut acces): Extension<Acces>,
+    Extension(langue): Extension<Langue>,
     entetes: HeaderMap,
     octets: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Refus> {
-    let (mut document, representation, _) = ouvrir(&acces.identite, &entetes, &page, true).await?;
+    let (mut document, representation, _) =
+        ouvrir(&acces.identite, &entetes, &page, true, langue).await?;
     acces.exiger(RESERVER)?;
     let media = entetes
         .get(header::CONTENT_TYPE)
@@ -308,28 +330,34 @@ async fn agir(
     })?;
     let demande = match demande(&octets, &page) {
         Ok(demande) => demande,
-        Err(pointeur) => return Ok(invalider(pointeur, "Valeur non valide.")),
+        Err(pointeur) => return Ok(invalider(langue, pointeur, "Valeur non valide.")),
     };
     let confirmation = match reservations::reserver_en_session(&service.base, acces, demande).await
     {
-        Err(Refus::Invalide) => return Ok(invalider("/creneau", "Valeur non valide.")),
-        Err(Refus::Introuvable) => return Ok(invalider("/creneau", "Ce créneau n'existe pas.")),
+        Err(Refus::Invalide) => return Ok(invalider(langue, "/creneau", "Valeur non valide.")),
+        Err(Refus::Introuvable) => {
+            return Ok(invalider(langue, "/creneau", "Ce créneau n'existe pas."));
+        }
         Err(Refus::Metier(motif)) if motif == OCCUPE => {
-            return Ok(invalider("/creneau", "Ce créneau est déjà pris."));
+            return Ok(invalider(langue, "/creneau", "Ce créneau est déjà pris."));
         }
         Err(Refus::Metier(motif)) if motif == COMMENCE => {
-            return Ok(invalider("/creneau", "Ce créneau a commencé."));
+            return Ok(invalider(langue, "/creneau", "Ce créneau a commencé."));
         }
         autre => autre?,
     };
     valeurs_page(
         &mut document,
         json!({"creneau": confirmation.creneau, "etat": confirmation.etat}),
+        langue,
     );
     Ok(repondre(document, representation))
 }
 
-fn valeurs_page(document: &mut Value, valeurs: Value) {
+fn valeurs_page(document: &mut Value, mut valeurs: Value, langue: Langue) {
+    if let Some(etat) = valeurs["etat"].as_str() {
+        valeurs["etat"] = json!(langue.texte(etat));
+    }
     if let Some(variables) = document.get_mut("variables").and_then(Value::as_array_mut) {
         for variable in variables {
             if let Some(valeur) = variable
@@ -381,13 +409,13 @@ fn demande(octets: &[u8], page: &str) -> Result<Demande, &'static str> {
     Ok(demande)
 }
 
-fn invalider(pointeur: &str, message: &str) -> Response {
+fn invalider(langue: Langue, pointeur: &str, message: &str) -> Response {
     (
         StatusCode::UNPROCESSABLE_ENTITY,
         [(header::CONTENT_TYPE, "application/problem+json")],
         Json(json!({
-            "type": format!("{}:invalide", super::PREFIXE), "title": "Demande invalide", "status": 422,
-            "errors": {pointeur: [message]}
+            "type": format!("{}:invalide", super::PREFIXE), "title": langue.texte("Demande invalide"), "status": 422,
+            "errors": {pointeur: [langue.texte(message)]}
         })),
     ).into_response()
 }
