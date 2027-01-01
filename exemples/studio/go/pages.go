@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"image/png"
 	"mime"
 	"os"
 	"reflect"
@@ -21,10 +24,11 @@ var formatPage = motif{"invalide", "Format de page indisponible", 406, "Aucune v
 
 type documentPage []map[string]json.RawMessage
 type variantePage struct {
-	Surface, Client string
-	Depuis          int64
-	Droit           bool
-	Messages        documentPage
+	Surface, Client, Titre string
+	Depuis                 int64
+	Droit                  bool
+	Messages               documentPage
+	Images                 map[string][]byte
 }
 
 func (v variantePage) geste() bool { return v.Surface == "reservation" && v.Droit }
@@ -105,7 +109,11 @@ func menuPages(agent, client string, droits []string) []EntreeMenu {
 			if choix.geste() {
 				actions = append(actions, droitReserver)
 			}
-			menu = append(menu, EntreeMenu{nom, "/" + nom, actions})
+			titre := choix.Titre
+			if titre == "" {
+				titre = nom // Publication antérieure à l’arrivée des titres.
+			}
+			menu = append(menu, EntreeMenu{titre, "/" + nom, actions})
 		}
 	}
 	slices.SortFunc(menu, func(a, b EntreeMenu) int { return strings.Compare(a.Chemin, b.Chemin) })
@@ -215,13 +223,25 @@ func (s studio) afficherPage(ctx context.Context, page documentPage, donnees boo
 				confirmation = &Reservation{creneaux[0].Reference, creneaux[0].Etat}
 			}
 		}
-		valeurs, err := json.Marshal(map[string]any{"surfaceId": "reservation", "path": "/", "value": map[string]string{
-			"creneau": confirmation.Reference, "etat": confirmation.Etat,
-		}})
-		if err != nil {
-			return nil, refus(err)
+		for _, message := range page {
+			if modele, ok := message["updateDataModel"]; ok {
+				var miseAJour struct {
+					Surface string                     `json:"surfaceId"`
+					Path    string                     `json:"path"`
+					Valeurs map[string]json.RawMessage `json:"value"`
+				}
+				if err := json.Unmarshal(modele, &miseAJour); err != nil {
+					return nil, refus(err)
+				}
+				if miseAJour.Valeurs == nil {
+					return nil, refus(errors.New("modèle de page absent"))
+				}
+				miseAJour.Valeurs["creneau"], _ = json.Marshal(confirmation.Reference)
+				miseAJour.Valeurs["etat"], _ = json.Marshal(confirmation.Etat)
+				message["updateDataModel"], _ = json.Marshal(miseAJour)
+				break
+			}
 		}
-		page[2]["updateDataModel"] = valeurs
 	}
 	return &huma.StreamResponse{Body: func(ctx huma.Context) {
 		ctx.SetHeader("Content-Type", mediaPage)
@@ -230,6 +250,51 @@ func (s studio) afficherPage(ctx context.Context, page documentPage, donnees boo
 		ctx.SetStatus(200)
 		_ = json.NewEncoder(ctx.BodyWriter()).Encode(page)
 	}}, nil
+}
+
+const mediaImagePage = "image/png"
+
+func imagePageValide(octets []byte) bool {
+	if len(octets) > 256*1024 {
+		return false
+	}
+	taille, err := png.DecodeConfig(bytes.NewReader(octets))
+	return err == nil && taille.Width > 0 && taille.Width <= 2048 &&
+		taille.Height > 0 && taille.Height <= 2048 && taille.Width*taille.Height <= 2097152
+}
+
+func (s studio) imagePage(ctx context.Context, in *struct {
+	Image string `path:"image"`
+}) (*huma.StreamResponse, error) {
+	a := personneConnectee(ctx)
+	version := versionMobile(ctx.Value(entetesPage{}).(huma.Context).Header("User-Agent"))
+	if version == 0 {
+		return nil, refus(introuvable)
+	}
+	droits, err := droitsStudio(ctx, s.db, a.identifiant)
+	if err != nil {
+		return nil, refus(err)
+	}
+	droit := slices.Contains(droits, droitReserver)
+	pages := pagesPubliees()
+	for _, page := range pages {
+		choisie, err := variante(pages, page.Surface, a.client, version, droit)
+		if err != nil {
+			continue
+		}
+		octets := choisie.Images[in.Image]
+		if !imagePageValide(octets) {
+			continue
+		}
+		return &huma.StreamResponse{Body: func(ctx huma.Context) {
+			ctx.SetHeader("Content-Type", mediaImagePage)
+			ctx.SetHeader("Cache-Control", "private, no-store")
+			ctx.SetHeader("X-Content-Type-Options", "nosniff")
+			ctx.SetStatus(200)
+			_, _ = ctx.BodyWriter().Write(octets)
+		}}, nil
+	}
+	return nil, refus(introuvable)
 }
 
 func (s studio) pages(api huma.API) {
@@ -241,6 +306,12 @@ func (s studio) pages(api huma.API) {
 			}},
 		}
 	}
+	ressource := intro("image-page", "/pages/images/{image}", "GET")
+	ressource.Errors = []int{404}
+	ressource.Responses["200"] = &huma.Response{Description: "Image PNG de la page", Content: map[string]*huma.MediaType{
+		mediaImagePage: {Schema: &huma.Schema{Type: "string", Format: "binary"}},
+	}}
+	huma.Register(api, ressource, s.imagePage)
 	huma.Register(api, intro("lire-page", "/pages/{page}", "GET"), func(ctx context.Context, in *lirePage) (*huma.StreamResponse, error) {
 		page, donnees, err := s.ouvrirPage(ctx, in.Page, false)
 		if err != nil {
