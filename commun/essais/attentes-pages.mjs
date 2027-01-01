@@ -1,9 +1,9 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { horsContrat } from './attentes.mjs'
-import { verifierGeste, verifierPage, mediaPage } from './pages-a2ui.mjs'
+import { verifierGeste, verifierPage, verifierPng, mediaPage } from './pages-a2ui.mjs'
 import { publier } from './publier-pages.mjs'
-import { test, demande, egal, exige, requete, verifier, banc } from './preuves.mjs'
+import { test, demande, egal, exige, requete, verifier, banc, personnes } from './preuves.mjs'
 
 export function attendrePages(fixture) {
   function cas(titre, essai) {
@@ -13,11 +13,11 @@ export function attendrePages(fixture) {
       await essai(api)
     })
   }
-  function appel(jeton, page, { version = 18, accept = mediaPage, geste, type = mediaPage } = {}) {
+  function appel(jeton, page, { version = 18, agent = fixture.agent + '/' + version, accept = mediaPage, geste, type = mediaPage } = {}) {
     const chemin = '/pages/' + page + (geste ? '/actions' : '')
     const a = demande(geste ? 'POST' : 'GET', chemin, geste, jeton)
     a.headers.accept = accept
-    a.headers['user-agent'] = fixture.agent + '/' + version
+    a.headers['user-agent'] = agent
     if (geste) a.headers['content-type'] = type
     return a
   }
@@ -135,15 +135,28 @@ export function attendrePages(fixture) {
     const membre = fixture.membre
     const anciennes = [16, '18abc', '-1', '', '2147483648', '999999999999999999999']
     const courantes = [fixture.annonce, fixture.formulaire]
+    const telephone = 'example.studio.mobile/19'
+    const autresClients = ['Mozilla/5.0 (Linux; Android 16) Chrome/142.0 Mobile Safari/537.36', 'curl/8.7.1']
+    const candidat = JSON.parse(await readFile(new URL('../pages/candidat.json', import.meta.url)))
+    const politique = JSON.parse(await readFile(new URL('../pages/politique.json', import.meta.url)))
+    const variantes = Object.entries(candidat).map(([nom, variante]) => ({ ...politique[nom], ...variante }))
+      .filter(variante => variante.client === personnes[membre].client)
+      .sort((a, b) => b.depuis - a.depuis || Number(b.droit) - Number(a.droit))
     let menuCourant
-    for (const [version, pages] of [[17, [fixture.annonce]], [18, courantes], [19, courantes],
-      ...anciennes.map(version => [version, []])]) {
+    for (const [version, pages, agent = fixture.agent + '/' + version] of [
+      [17, [fixture.annonce]], [18, courantes], [19, courantes, telephone],
+      ...anciennes.map(version => [version, []]), ...autresClients.map(agent => [0, [], agent]),
+    ]) {
       const session = requete.entrer({ identifiant: membre, mot_de_passe: fixture.motDePasse })
-      session.headers['user-agent'] = fixture.agent + '/' + version
+      session.headers['user-agent'] = agent
       const projeter = p => {
         const chemins = [...fixture.natif, ...pages.map(nom => '/' + nom)].sort()
         egal([...p.chemins].sort(), chemins, 'chemins compatibles')
         egal(p.menu.map(e => e.chemin).sort(), chemins, 'menu compatible')
+        for (const entree of p.menu) {
+          const variante = variantes.find(v => '/' + v.surface === entree.chemin && v.depuis <= version)
+          if (variante?.titre !== undefined) egal(entree.titre, variante.titre, 'titre de la variante compatible')
+        }
       }
       const p = verifier(await api.envoyer(session), session, 200, 'application/json')
       projeter(p)
@@ -159,13 +172,16 @@ export function attendrePages(fixture) {
     exige(JSON.stringify(await lire(api, a, fixture.annonce, { version: 17 })).includes(fixture.ancien), 'annonce conservée')
     const annonce = await lire(api, a, fixture.annonce)
     exige(JSON.stringify(annonce).includes(fixture.nouveau), 'annonce courante')
-    egal(await lire(api, a, fixture.annonce, { version: 19 }), annonce, 'même annonce en 18 et en 19')
-    egal(await succes(api, appel(a, fixture.formulaire, { version: 19 }), fixture.formulaire, actions()),
+    egal(await lire(api, a, fixture.annonce, { agent: telephone }), annonce, 'même annonce en 18 et en 19')
+    egal(await succes(api, appel(a, fixture.formulaire, { agent: telephone }), fixture.formulaire, actions()),
       await formulaire(api, a), 'même formulaire en 18 et en 19')
     for (const version of anciennes) {
       await api.refus(appel(a, fixture.annonce, { version }), 406, 'invalide')
     }
     await api.refus(appel(a, fixture.formulaire, { version: 17 }), 406, 'invalide')
+    for (const agent of autresClients) {
+      for (const page of courantes) await api.refus(appel(a, page, { agent }), 406, 'invalide')
+    }
     egal(await api.base(), avant, 'aucune écriture métier')
   })
   cas('PG12 Conserver la dernière bonne publication après refus', async api => {
@@ -186,10 +202,15 @@ export function attendrePages(fixture) {
     try {
       for (const [changer, message] of [
         [p => { p[fixture.variante].messages[1].updateComponents.components[0].variant = 17 }, /string|allowed values/],
-        [p => { p[fixture.variante].messages[1].updateComponents.components[0].text = { path: '/inexistant' } }, /Liaison/],
+        [p => { p[fixture.variante].messages[1].updateComponents.components[0].component = 'Inconnu' }, /allowed values|must be equal/],
         [p => { delete p[fixture.ancienneVariante] }, /Variante perdue/],
         [p => { p[fixture.variante].messages[1].updateComponents.components[0].text = 'a'.repeat(17000) }, /volumineuse/],
-        [p => { p[fixture.variante].messages[1].updateComponents.components[0].text = 'Voir https://exemple.invalid' }, /adresse/],
+        [p => {
+          const composants = p[fixture.varianteAvecGeste].messages[1].updateComponents.components
+          composants.find(c => c.component === 'Button').action = {
+            functionCall: { call: 'openUrl', args: { url: 'https://exemple.invalid' } },
+          }
+        }, /Chemin du menu/],
         [p => {
           const composants = p[fixture.varianteAvecGeste].messages[1].updateComponents.components
           composants.find(c => c.component === 'Button').action.event.name = 'autre'
@@ -197,7 +218,7 @@ export function attendrePages(fixture) {
         [p => {
           const composants = p[fixture.varianteAvecGeste].messages[1].updateComponents.components
           composants[0].children.push('root')
-        }, /Arbre de composants/],
+        }, /cyclique/],
       ]) {
         const copie = structuredClone(source)
         changer(copie)
@@ -239,6 +260,32 @@ export function attendrePages(fixture) {
     await succes(api, gesteBorne, fixture.formulaire, actions())
     const apres = await api.base()
     for (const table of fixture.tables) egal(apres[table].length, avant[table].length + 1, 'geste à la borne traité')
+  })
+
+  cas('PG15 Servir l’image de la seule variante accessible', async api => {
+    const avant = await api.base()
+    const agent = 'example.studio.mobile/20'
+    const membre = await api.entrer(fixture.membre)
+    const annonce = await lire(api, membre, fixture.annonce, { agent })
+    const images = annonce.find(m => m.updateComponents).updateComponents.components
+      .filter(c => c.component === 'Image')
+    exige(images.length === 1, 'image illustrant la page publiée')
+    const image = (jeton, version = agent) => {
+      const a = demande('GET', images[0].url, undefined, jeton)
+      a.headers['user-agent'] = version
+      a.headers.accept = 'image/png, application/problem+json'
+      return a
+    }
+    const a = image(membre)
+    const rep = await api.envoyer(a)
+    verifier(rep, a, 200, 'image/png')
+    verifierPng(rep.octets)
+    egal(rep.headers.get('cache-control'), 'private, no-store', 'image hors cache')
+    await api.refus(image(undefined), 401, 'identification')
+    await api.refus(image(membre, 'example.studio.mobile/19'), 404, 'introuvable')
+    await api.refus(image(await api.entrer(fixture.lecteur)), 404, 'introuvable')
+    await api.refus(image(await api.entrer(fixture.autre)), 404, 'introuvable')
+    egal(await api.base(), avant, 'image lue sans écriture métier')
   })
 
 }
