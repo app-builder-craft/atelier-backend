@@ -200,8 +200,8 @@ Les comptes fictifs des essais communs sont Nora et l’autre compte préparé. 
 
 | ID | Acteur | Client | État initial | Appel exact | Réponse et effet |
 |---|---|---|---|---|---|
-| LG02 **à venir** | Nora | nord | C01, téléphone 18 | `GET /sessions` sans langue, puis `fr`, `EN-gb`, `fr;q=0.2, en;q=0.8` et `de` | 200. Les titres seuls sont traduits. `de` rend la réponse historique. = |
-| LG03 **à venir** | Nora | nord | C01, téléphone 18 | `GET /pages/ardoise` sans langue, puis `fr`, `en`, `de` | 404 dans chaque langue, type stable, texte et en-têtes historiques pour `de`. = |
-| LG04 **à venir** | Nora | nord | C01, téléphone 18 | `GET /pages/annonce`, A2UI, en `fr` et `en` | 200. Même surface, annonce traduite, variation par média, version et langue. = |
-| LG05 **à venir** | Nora | nord | C01, menu Web | `GET /sessions` en `fr`, puis `en` avec l’ETag français, puis chacun avec son propre ETag | 200, 200, 304 et 304 vides. Le repli `de` garde l’ETag historique. = |
-| LG06 **à venir** | Nora | nord | C01, annonce 18 publiée | Relire l’annonce A2UI en `en` avant et après le rejet d’un candidat avec un texte sans traduction | Publication identique, même page en 200. = |
+| LG02 | Nora | nord | C01, téléphone 18 | `GET /sessions` sans langue, puis `fr`, `EN-gb`, `fr;q=0.2, en;q=0.8` et `de` | 200. Les titres seuls sont traduits. `de` rend la réponse historique. = |
+| LG03 | Nora | nord | C01, téléphone 18 | `GET /pages/ardoise` sans langue, puis `fr`, `en`, `de` | 404 dans chaque langue, type stable, texte et en-têtes historiques pour `de`. = |
+| LG04 | Nora | nord | C01, téléphone 18 | `GET /pages/annonce`, A2UI, en `fr` et `en` | 200. Même surface, annonce traduite, variation par média, version et langue. = |
+| LG05 | Nora | nord | C01, menu Web | `GET /sessions` en `fr`, puis `en` avec l’ETag français, puis chacun avec son propre ETag | 200, 200, 304 et 304 vides. Le repli `de` garde l’ETag historique. = |
+| LG06 | Nora | nord | C01, annonce 18 publiée | Relire l’annonce A2UI en `en` avant et après le rejet d’un candidat avec un texte sans traduction | Publication identique, même page en 200. = |
