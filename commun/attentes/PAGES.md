@@ -2,6 +2,8 @@
 
 Le contrat prévu décide des opérations à éprouver. L’essai d’une opération absente indique « sans objet ». Chaque opération accepte toute session valide et résout ensuite la page dans le client de la personne. Le menu garde les chemins natifs, puis annonce uniquement les pages permises pour la version. Le geste suit le message Action officiel A2UI et reprend le droit et les validations de l’opération métier. Une personne privée du droit d’agir ne reçoit ni le champ, ni sa valeur, ni le bouton.
 
+Quand une valeur du geste est refusée par le métier, la réponse est 422 avec le pointeur JSON du champ et la raison en clair dans `errors`. Sur `POST /pages/{page}/actions`, 404 signifie que la page n’existe pas pour cette personne. Les opérations métier directes gardent leurs réponses. Quand un droit est retiré, la variante en lecture dit ce que la personne peut encore faire.
+
 ## Opérations ouvertes à toute session
 
 - `GET /pages/{page}` (PG01)
@@ -28,6 +30,7 @@ Le contrat prévu décide des opérations à éprouver. L’essai d’une opéra
 | PG14 <!-- contrat: POST /pages/{page}/actions --> | Accepter un corps de geste jusqu’à 16 Kio et refuser le premier octet de trop. | Une réservation pour le seul geste admis |
 | PG15 <!-- contrat: GET /pages/images/{image} --> | Servir le PNG de la variante illustrée au client permis, refuser le jeton absent et cacher l’image aux autres clients et anciennes versions. | Aucun |
 | PG16 <!-- contrat: GET /pages/{page} --> | Si le GET et le POST déclarent DivKit, publier et revenir à A2UI sur le même chemin. | Une réservation et sa trace |
+| PG17 <!-- contrat: POST /pages/{page}/actions --> | **à venir** · Un geste avec une valeur inconnue, déjà prise ou dont le créneau a commencé reçoit 422 avec le pointeur et la raison. Après retrait du droit, la page dit ce qui reste possible. | Aucun pour les refus |
 
 ## Publier un écran Basic
 
