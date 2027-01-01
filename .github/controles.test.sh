@@ -127,4 +127,10 @@ verdict 'le service concerné est rouge' rouge "{$p,\"services\":{\"result\":\"f
 verdict 'le service concerné est sauté' rouge "{$p,\"services\":{\"result\":\"skipped\"}}"
 verdict 'le calcul a échoué' rouge '{"portee":{"result":"failure","outputs":{}},"services":{"result":"skipped"}}'
 verdict 'un service hors portée est sauté' vert '{"portee":{"result":"success","outputs":{"piles":"[]"}},"services":{"result":"skipped"}}'
+# Un nouveau service ordinaire reste sans kit. L’option livre un seul fichier de schéma.
+./creer.sh go "$travail/base" >/dev/null
+./creer.sh go "$travail/divkit" --divkit >/dev/null
+test ! -e "$travail/base/essais/divkit"
+test "$(find "$travail/divkit/essais/divkit" -name '*.json' | wc -l | tr -d ' ')" = 1
+test -s "$travail/divkit/essais/divkit/schema.json"
 exit $echecs

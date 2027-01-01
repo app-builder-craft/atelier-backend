@@ -15,9 +15,9 @@ export async function publier(candidat, destination, politique) {
   const variantes = JSON.parse(texte)
   if (Object.keys(regles).some(nom => !Object.hasOwn(variantes, nom))) throw new Error('Variante perdue')
   const selections = new Set()
-  for (const [nom, { surface, messages, titre }] of Object.entries(variantes)) {
+  for (const [nom, { surface, messages, titre, divkit, besoin, raison }] of Object.entries(variantes)) {
     if (!Object.hasOwn(regles, nom) || regles[nom].surface !== surface) throw new Error('Variante inconnue')
-    const { client, depuis, droit, actions } = regles[nom]
+    const { client, depuis, droit, actions, format = "a2ui" } = regles[nom]
     if (typeof client !== 'string' || !client || !Number.isInteger(depuis) || depuis < 1 ||
       depuis > 2147483647 || typeof droit !== 'boolean') throw new Error('Sélection de variante invalide')
     const selection = JSON.stringify([client, surface, depuis, droit])
@@ -28,6 +28,26 @@ export async function publier(candidat, destination, politique) {
     }
     const { images, utilisees } = verifierPage(messages, surface, actions, regles[nom].menu)
     variantes[nom] = { surface, client, depuis, droit, titre, messages }
+    if (format === 'divkit') {
+      const module = './divkit/pages-divkit.mjs'
+      const { verifierDivkit } = await import(module).catch(erreur => {
+        if (erreur.code === 'ERR_MODULE_NOT_FOUND' && erreur.url === new URL(module, import.meta.url).href) {
+          throw new Error('Kit de publication DivKit absent. Voir attentes/PAGES.md.', { cause: erreur })
+        }
+        throw erreur
+      })
+      const carte = verifierDivkit(divkit, surface, regles[nom], besoin, raison)
+      for (const url of carte.images) images.add(url)
+      if (images.size > 4) throw new Error('Au plus 4 images par variante')
+      const emplacements = regles[nom].valeurs
+      if (!Array.isArray(emplacements) || emplacements.some(cle => !carte.variables.has(cle)) ||
+        divkit.variables?.some(({ name, value }) => emplacements.includes(name) && value !== '')) {
+        throw new Error('Emplacements DivKit invalides')
+      }
+      Object.assign(variantes[nom], { format, divkit, besoin, raison })
+    } else if (format !== 'a2ui' || divkit !== undefined || besoin !== undefined || raison !== undefined) {
+      throw new Error('Format de publication invalide')
+    }
     if (images.size) {
       variantes[nom].images = Object.fromEntries(await Promise.all([...images].map(async url => {
         const nom = url.split('/').at(-1)
