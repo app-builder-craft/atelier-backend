@@ -65,3 +65,31 @@ func TestImagePageValide(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaPageChoisi(t *testing.T) {
+	for _, cas := range []struct {
+		nom     string
+		accept  string
+		format  string
+		attendu string
+	}{
+		{"double annonce", mediaPage + ", " + mediaDivkit, "divkit", mediaDivkit},
+		{"appli ancienne", mediaPage, "divkit", mediaPage},
+		{"politique revenue", mediaPage + ", " + mediaDivkit, "a2ui", mediaPage},
+		{"joker historique", "*/*", "divkit", mediaPage},
+		{"sans annonce", "", "divkit", mediaPage},
+		{"DivKit exclu", "application/*, application/json;q=0", "divkit", mediaPage},
+		{"priorité client", mediaPage + ", application/json;q=0.5", "divkit", mediaPage},
+		{"DivKit seul", mediaDivkit, "divkit", mediaDivkit},
+		{"aucun format", "application/json;q=0, application/a2ui+json;q=0", "divkit", ""},
+		{"A2UI exclu", "*/*, application/a2ui+json;q=0", "divkit", ""},
+		{"DivKit seul après retour", mediaDivkit, "a2ui", ""},
+	} {
+		t.Run(cas.nom, func(t *testing.T) {
+			v := variantePage{Format: cas.format, Divkit: &carteDivkit{}}
+			if got := v.media(cas.accept); got != cas.attendu {
+				t.Fatalf("média %q, attendu %q", got, cas.attendu)
+			}
+		})
+	}
+}

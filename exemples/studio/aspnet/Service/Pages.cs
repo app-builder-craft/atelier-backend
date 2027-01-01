@@ -13,6 +13,7 @@ namespace Atelier;
 internal static class Pages
 {
     private const string Media = "application/a2ui+json";
+    private const string MediaDivkit = "application/json";
     private static readonly Refus.Motif Format = new(406, "invalide", "Format de page indisponible");
 
     public static void Routes(WebApplication app)
@@ -31,9 +32,21 @@ internal static class Pages
 
     private static RouteHandlerBuilder Decrire(RouteHandlerBuilder route) =>
         route.Produces<Dictionary<string, object>[]>(200, Media)
-            .DecrireRefus(Refus.Identification, Refus.Interdit, Refus.Introuvable, Format, Refus.Interne);
+            .DecrireRefus(Refus.Identification, Refus.Interdit, Refus.Introuvable, Format, Refus.Interne)
+            .AddOpenApiOperationTransformer(async (operation, contexte, ct) =>
+            {
+                var succes = (OpenApiResponse)operation.Responses!["200"];
+                var schema = await contexte.GetOrCreateSchemaAsync(typeof(CarteDivkit), cancellationToken: ct);
+                succes.Content![MediaDivkit] = new OpenApiMediaType { Schema = schema };
+            });
 
-    private sealed record Variante(string Surface, string Client, int Depuis, bool Droit, JsonArray Messages, string? Titre)
+    private sealed record CarteDivkit(
+        [property: JsonPropertyName("log_id")] string LogId,
+        Dictionary<string, object>[] States,
+        Dictionary<string, object>[]? Variables);
+
+    private sealed record Variante(string Surface, string Client, int Depuis, bool Droit, JsonArray Messages,
+        string? Titre, string? Format, JsonObject? Divkit)
     {
         public bool Geste => Surface == "reservation" && Droit;
     }
@@ -76,37 +89,42 @@ internal static class Pages
                 yield return new(page.Titre ?? nom, "/" + nom, page.Geste ? [Studio.Reserver.Action] : []);
     }
 
-    private static bool Accepte(HttpRequest requete)
+    private static double Qualite(HttpRequest requete, string attendu, bool explicite = false)
     {
-        var accept = requete.GetTypedHeaders().Accept;
         if (requete.Headers.Accept.Count == 0)
-            return true;
-        var media = new[] { "*/*", "application/*", Media };
+            return explicite ? 0 : 1;
+        var media = new[] { "*/*", "application/*", attendu };
+        var accept = requete.GetTypedHeaders().Accept;
         return accept
             .Where(v => v.Parameters.All(p => p.Name.Equals("q", StringComparison.OrdinalIgnoreCase)))
             .Select(v => (Rang: Array.IndexOf(media, v.MediaType.Value?.ToLowerInvariant()), Q: v.Quality ?? 1))
-            .Where(v => v.Rang >= 0)
+            .Where(v => v.Rang >= (explicite ? 2 : 0))
             .OrderByDescending(v => v.Rang).ThenBy(v => v.Q)
-            .FirstOrDefault().Q > 0;
+            .FirstOrDefault().Q;
     }
 
-    private static (JsonArray? Page, bool Donnees, Refus.Motif? Motif) Ouvrir(HttpContext ctx, string page, bool geste)
+    private static (JsonNode? Page, string Media, bool Donnees, Refus.Motif? Motif) Ouvrir(HttpContext ctx, string page, bool geste)
     {
         var a = ctx.Features.Get<Identite>()!;
         var droit = Studio.Reserver.Accorde(a.Profil);
         var (variante, refus) = Choisir(Publiees(), page, a.Client, VersionMobile(ctx.Request.Headers.UserAgent.ToString()), droit);
         if (variante is null)
-            return (null, false, refus);
+            return (null, Media, false, refus);
         if (geste && !variante.Geste)
-            return (null, false, Refus.Interdit);
-        if (!Accepte(ctx.Request))
-            return (null, false, Format);
-        return (variante.Messages, variante.Geste, null);
+            return (null, Media, false, Refus.Interdit);
+        var a2ui = Qualite(ctx.Request, Media);
+        if (variante is { Format: "divkit", Divkit: { } carte })
+        {
+            var divkit = Qualite(ctx.Request, MediaDivkit, explicite: true);
+            if (divkit > 0 && divkit >= a2ui)
+                return (carte, MediaDivkit, variante.Geste, null);
+        }
+        return a2ui > 0 ? (variante.Messages, Media, variante.Geste, null) : (null, Media, false, Format);
     }
 
     private static async Task<IResult> Lire(string page, HttpContext ctx, NpgsqlDataSource source, CancellationToken ct)
     {
-        var (document, donnees, motif) = Ouvrir(ctx, page, false);
+        var (document, representation, donnees, motif) = Ouvrir(ctx, page, false);
         if (document is null)
             return Refus.Resultat(motif!);
         if (donnees)
@@ -121,12 +139,12 @@ internal static class Pages
                 _ => "Aucun créneau",
             });
         }
-        return Repondre(ctx, document);
+        return Repondre(ctx, document, representation);
     }
 
     private static async Task<IResult> Agir(string page, HttpContext ctx, NpgsqlDataSource source, CancellationToken ct)
     {
-        var (document, _, motif) = Ouvrir(ctx, page, true);
+        var (document, representation, _, motif) = Ouvrir(ctx, page, true);
         if (document is null)
             return Refus.Resultat(motif!);
         if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limite)
@@ -156,16 +174,30 @@ internal static class Pages
         if (refus is not null)
             return Refus.Resultat(refus);
         Valeurs(document, demande.Creneau, "réservé par moi");
-        return Repondre(ctx, document);
+        return Repondre(ctx, document, representation);
     }
 
     private static IResult Invalider(string pointeur) =>
         TypedResults.Problem(title: Refus.Invalide.Titre, statusCode: 422, type: Refus.Invalide.Code,
             extensions: new Dictionary<string, object?> { ["errors"] = new Dictionary<string, string[]> { [pointeur] = ["Valeur non valide."] } });
 
-    private static void Valeurs(JsonArray page, string creneau, string etat)
+    private static void Valeurs(JsonNode page, string creneau, string etat)
     {
-        foreach (var message in page)
+        if (page is JsonObject carte && carte["variables"] is JsonArray variables)
+        {
+            foreach (var variable in variables.OfType<JsonObject>())
+            {
+                switch (variable["name"]?.GetValue<string>())
+                {
+                    case "creneau": variable["value"] = creneau; break;
+                    case "etat": variable["value"] = etat; break;
+                }
+            }
+            return;
+        }
+        if (page is not JsonArray messages)
+            return;
+        foreach (var message in messages)
             if (message?["updateDataModel"]?["value"] is JsonObject valeurs)
             {
                 valeurs["creneau"] = creneau;
@@ -174,11 +206,11 @@ internal static class Pages
             }
     }
 
-    private static IResult Repondre(HttpContext ctx, JsonArray document)
+    private static IResult Repondre(HttpContext ctx, JsonNode document, string media)
     {
         ctx.Response.Headers.CacheControl = "private, no-store";
         ctx.Response.Headers.Vary = "Accept, User-Agent";
-        return TypedResults.Json(document, contentType: Media);
+        return TypedResults.Json(document, contentType: media);
     }
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

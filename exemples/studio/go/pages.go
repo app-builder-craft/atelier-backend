@@ -19,16 +19,18 @@ import (
 )
 
 const mediaPage = "application/a2ui+json"
+const mediaDivkit = "application/json"
 
 var formatPage = motif{"invalide", "Format de page indisponible", 406, "Aucune variante compatible"}
 
 type documentPage []map[string]json.RawMessage
 type variantePage struct {
-	Surface, Client, Titre string
-	Depuis                 int64
-	Droit                  bool
-	Messages               documentPage
-	Images                 map[string][]byte
+	Surface, Client, Titre, Format string
+	Depuis                         int64
+	Droit                          bool
+	Messages                       documentPage
+	Divkit                         *carteDivkit
+	Images                         map[string][]byte
 }
 
 func (v variantePage) geste() bool { return v.Surface == "reservation" && v.Droit }
@@ -120,9 +122,10 @@ func menuPages(agent, client string, droits []string) []EntreeMenu {
 	return menu
 }
 
-func acceptePage(accept string) bool {
-	if accept == "" {
-		return true
+// Le joker suffit pour A2UI historique. DivKit exige un média annoncé explicitement.
+func qualitePage(accept, attendu string, explicite bool) float64 {
+	if accept == "" && !explicite {
+		return 1
 	}
 	meilleur, qualite := -1, 0.0
 	for _, choix := range strings.Split(accept, ",") {
@@ -130,8 +133,8 @@ func acceptePage(accept string) bool {
 		if err != nil {
 			continue
 		}
-		rang := slices.Index([]string{"*/*", "application/*", mediaPage}, media)
-		if rang < 0 {
+		rang := slices.Index([]string{"*/*", "application/*", attendu}, media)
+		if rang < 0 || (explicite && rang != 2) {
 			continue
 		}
 		q := 1.0
@@ -146,7 +149,33 @@ func acceptePage(accept string) bool {
 			meilleur, qualite = rang, q
 		}
 	}
-	return qualite > 0
+	return qualite
+}
+
+func (v variantePage) media(accept string) string {
+	a2ui := qualitePage(accept, mediaPage, false)
+	if v.Format == "divkit" && v.Divkit != nil {
+		divkit := qualitePage(accept, mediaDivkit, true)
+		if divkit > 0 && divkit >= a2ui {
+			return mediaDivkit
+		}
+	}
+	if a2ui > 0 {
+		return mediaPage
+	}
+	return ""
+}
+
+type carteDivkit struct {
+	LogID     string            `json:"log_id"`
+	States    []json.RawMessage `json:"states"`
+	Variables []variableDivkit  `json:"variables,omitempty"`
+}
+
+type variableDivkit struct {
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 type lirePage struct {
@@ -190,29 +219,30 @@ func invaliderGeste(pointeur string) erreurGeste {
 	return erreurGeste{invalide.probleme(422), map[string]messagesChamp{pointeur: {"Valeur non valide."}}}
 }
 
-func (s studio) ouvrirPage(ctx context.Context, nom string, geste bool) (documentPage, bool, error) {
+func (s studio) ouvrirPage(ctx context.Context, nom string, geste bool) (variantePage, string, error) {
 	a := personneConnectee(ctx)
 	entetes := ctx.Value(entetesPage{}).(huma.Context)
 	droits, err := droitsStudio(ctx, s.db, a.identifiant)
 	if err != nil {
-		return nil, false, err
+		return variantePage{}, "", err
 	}
 	droit := slices.Contains(droits, droitReserver)
 	page, err := variante(pagesPubliees(), nom, a.client, versionMobile(entetes.Header("User-Agent")), droit)
 	if err != nil {
-		return nil, false, err
+		return variantePage{}, "", err
 	}
 	if geste && !page.geste() {
-		return nil, false, interdit
+		return variantePage{}, "", interdit
 	}
-	if !acceptePage(tous(entetes, "Accept")) {
-		return nil, false, formatPage
+	media := page.media(tous(entetes, "Accept"))
+	if media == "" {
+		return variantePage{}, "", formatPage
 	}
-	return page.Messages, page.geste(), nil
+	return page, media, nil
 }
 
-func (s studio) afficherPage(ctx context.Context, page documentPage, donnees bool, confirmation *Reservation) (*huma.StreamResponse, error) {
-	if donnees {
+func (s studio) afficherPage(ctx context.Context, page variantePage, media string, confirmation *Reservation) (*huma.StreamResponse, error) {
+	if page.geste() {
 		if confirmation == nil {
 			creneaux, err := s.lister(ctx, personneConnectee(ctx))
 			if err != nil {
@@ -223,33 +253,53 @@ func (s studio) afficherPage(ctx context.Context, page documentPage, donnees boo
 				confirmation = &Reservation{creneaux[0].Reference, creneaux[0].Etat}
 			}
 		}
-		for _, message := range page {
-			if modele, ok := message["updateDataModel"]; ok {
-				var miseAJour struct {
-					Surface string                     `json:"surfaceId"`
-					Path    string                     `json:"path"`
-					Valeurs map[string]json.RawMessage `json:"value"`
+		if media == mediaDivkit {
+			for i, variable := range page.Divkit.Variables {
+				switch variable.Name {
+				case "creneau":
+					page.Divkit.Variables[i].Value = confirmation.Reference
+				case "etat":
+					page.Divkit.Variables[i].Value = confirmation.Etat
 				}
-				if err := json.Unmarshal(modele, &miseAJour); err != nil {
-					return nil, refus(err)
-				}
-				if miseAJour.Valeurs == nil {
-					return nil, refus(errors.New("modèle de page absent"))
-				}
-				miseAJour.Valeurs["creneau"], _ = json.Marshal(confirmation.Reference)
-				miseAJour.Valeurs["etat"], _ = json.Marshal(confirmation.Etat)
-				message["updateDataModel"], _ = json.Marshal(miseAJour)
-				break
 			}
+		} else if err := completerA2ui(page.Messages, confirmation); err != nil {
+			return nil, refus(err)
 		}
 	}
 	return &huma.StreamResponse{Body: func(ctx huma.Context) {
-		ctx.SetHeader("Content-Type", mediaPage)
+		ctx.SetHeader("Content-Type", media)
 		ctx.SetHeader("Cache-Control", "private, no-store")
 		ctx.SetHeader("Vary", "Accept, User-Agent")
 		ctx.SetStatus(200)
-		_ = json.NewEncoder(ctx.BodyWriter()).Encode(page)
+		if media == mediaDivkit {
+			_ = json.NewEncoder(ctx.BodyWriter()).Encode(page.Divkit)
+		} else {
+			_ = json.NewEncoder(ctx.BodyWriter()).Encode(page.Messages)
+		}
 	}}, nil
+}
+
+func completerA2ui(page documentPage, confirmation *Reservation) error {
+	for _, message := range page {
+		if modele, ok := message["updateDataModel"]; ok {
+			var miseAJour struct {
+				Surface string                     `json:"surfaceId"`
+				Path    string                     `json:"path"`
+				Valeurs map[string]json.RawMessage `json:"value"`
+			}
+			if err := json.Unmarshal(modele, &miseAJour); err != nil {
+				return err
+			}
+			if miseAJour.Valeurs == nil {
+				return errors.New("modèle de page absent")
+			}
+			miseAJour.Valeurs["creneau"], _ = json.Marshal(confirmation.Reference)
+			miseAJour.Valeurs["etat"], _ = json.Marshal(confirmation.Etat)
+			message["updateDataModel"], _ = json.Marshal(miseAJour)
+			break
+		}
+	}
+	return nil
 }
 
 const mediaImagePage = "image/png"
@@ -299,10 +349,21 @@ func (s studio) imagePage(ctx context.Context, in *struct {
 
 func (s studio) pages(api huma.API) {
 	registre := api.OpenAPI().Components.Schemas
+	carte := &huma.Schema{
+		Type: "object", Required: []string{"log_id", "states"},
+		Properties: map[string]*huma.Schema{
+			"log_id":    {Type: "string"},
+			"states":    {Type: "array", Items: &huma.Schema{Type: "object"}},
+			"variables": registre.Schema(reflect.TypeFor[[]variableDivkit](), true, ""),
+		},
+	}
 	intro := func(id, chemin, methode string) huma.Operation {
 		return huma.Operation{Method: methode, Path: chemin, OperationID: id, DefaultStatus: 200, Middlewares: huma.Middlewares{func(ctx huma.Context, suite func(huma.Context)) { suite(huma.WithValue(ctx, entetesPage{}, ctx)) }},
 			Errors: []int{403, 404, 406}, Responses: map[string]*huma.Response{"200": {
-				Description: "Page A2UI", Content: map[string]*huma.MediaType{mediaPage: {Schema: &huma.Schema{Type: "array", Items: &huma.Schema{Type: "object"}}}},
+				Description: "Page A2UI ou DivKit", Content: map[string]*huma.MediaType{
+					mediaPage:   {Schema: &huma.Schema{Type: "array", Items: &huma.Schema{Type: "object"}}},
+					mediaDivkit: {Schema: carte},
+				},
 			}},
 		}
 	}
@@ -313,11 +374,11 @@ func (s studio) pages(api huma.API) {
 	}}
 	huma.Register(api, ressource, s.imagePage)
 	huma.Register(api, intro("lire-page", "/pages/{page}", "GET"), func(ctx context.Context, in *lirePage) (*huma.StreamResponse, error) {
-		page, donnees, err := s.ouvrirPage(ctx, in.Page, false)
+		page, representation, err := s.ouvrirPage(ctx, in.Page, false)
 		if err != nil {
 			return nil, refus(err)
 		}
-		return s.afficherPage(ctx, page, donnees, nil)
+		return s.afficherPage(ctx, page, representation, nil)
 	})
 	op := intro("agir-page", "/pages/{page}/actions", "POST")
 	op.MaxBodyBytes = 16 * 1024
@@ -327,7 +388,7 @@ func (s studio) pages(api huma.API) {
 		Page    string `path:"page"`
 		RawBody []byte `contentType:"application/a2ui+json"`
 	}) (*huma.StreamResponse, error) {
-		page, donnees, err := s.ouvrirPage(ctx, in.Page, true)
+		page, representation, err := s.ouvrirPage(ctx, in.Page, true)
 		if err != nil {
 			return nil, refus(err)
 		}
@@ -342,7 +403,7 @@ func (s studio) pages(api huma.API) {
 		if err := s.reserver(ctx, personneConnectee(ctx), creneau); err != nil {
 			return nil, refus(err)
 		}
-		return s.afficherPage(ctx, page, donnees, &Reservation{creneau, aMoi})
+		return s.afficherPage(ctx, page, representation, &Reservation{creneau, aMoi})
 	})
 	// Huma installe d’abord ses formes génériques pour le corps brut et les refus.
 	op.RequestBody.Content[mediaPage].Schema = registre.Schema(reflect.TypeFor[messageGeste](), true, "")
