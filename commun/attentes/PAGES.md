@@ -27,8 +27,9 @@ Le contrat prévu décide des opérations à éprouver. L’essai d’une opéra
 | PG13 <!-- contrat: POST /pages/{page}/actions --> | Refuser la session révoquée, le média incompatible et le client étranger avant l’écriture. | Aucun |
 | PG14 <!-- contrat: POST /pages/{page}/actions --> | Accepter un corps de geste jusqu’à 16 Kio et refuser le premier octet de trop. | Une réservation pour le seul geste admis |
 | PG15 <!-- contrat: GET /pages/images/{image} --> | Servir le PNG de la variante illustrée au client permis, refuser le jeton absent et cacher l’image aux autres clients et anciennes versions. | Aucun |
+| PG16 <!-- contrat: GET /pages/{page} --> | Si le GET et le POST déclarent DivKit, publier et revenir à A2UI sur le même chemin. | Une réservation et sa trace |
 
-### Publier un écran Basic
+## Publier un écran Basic
 
 Un écran A2UI peut montrer du texte, une icône du catalogue, une image avec son
 texte de remplacement, des cartes, des lignes, des colonnes, une liste, des
@@ -60,3 +61,50 @@ La [politique de publication](../essais/pages-a2ui.mjs) contrôle les effets et 
 Déclare les chemins utilisables par `openUrl` dans le tableau `menu` de la variante.
 Les options, les dates et les contrôles de saisie suivent le catalogue officiel.
 Les anciennes variantes déjà publiées gardent leur sélection.
+
+## Publier une carte DivKit
+
+Commence par Compose natif, puis A2UI. Pour une page qui doit changer sans mise
+à jour, DivKit peut montrer un champ selon une saisie, calculer ou comparer deux
+champs à l’écran, ou appliquer un masque pendant la frappe. Pour un graphique
+tactile, garde Compose et laisse le service fournir les données. Un bouton
+« Continuer » et une page renvoyée par le service suffisent souvent.
+
+À la création, ajoute `--divkit` à la commande `creer.sh`. Dans un service
+existant, installe le kit depuis l’atelier avec cette commande.
+
+```sh
+git archive --prefix=essais/divkit/ HEAD:exemples/studio/essais/divkit | tar -xf - -C /chemin/du/service
+```
+
+Ajv applique à la publication le schéma officiel épinglé dans le kit. Le
+téléphone borne la carte à 16 Kio, 128 objets typés et 24 niveaux JSON.
+
+Garde `messages` pour le repli A2UI. Ajoute `divkit`, l’objet officiel
+`div-data`, le `besoin` (`montrer-cacher`, `calculer-comparer` ou
+`masque-de-saisie`) et une phrase `raison`. Dans la politique, règle
+`format` à `divkit`. Publie avec la commande habituelle. Le client doit annoncer
+`application/json` pour recevoir la carte. L’action officielle DivKit `custom`
+est déclenchée au toucher. Son `log_id` reprend l’identifiant de la source A2UI.
+Son `payload` reprend `name` et les liaisons de `context` du geste A2UI.
+Place les valeurs initiales dans des variables de texte et lie `nomErreur`
+au message de refus du champ `nom`. Les champs DivKit ont leur propre rendu.
+Dessine-les avec les couleurs du thème (`atelierEncre`, `atelierAccent`,
+`atelierErreur`) et donne-leur un nom avec `accessibility.description` pour le
+lecteur d’écran. Les tailles `atelierCorps` et `atelierTitre` suivent le thème.
+
+Pour revenir à A2UI, enlève `divkit`, `besoin` et `raison`, règle `format`
+à `a2ui` et republie. Le même APK relit la page A2UI à la réouverture.
+Le réglage mobile `pagesDivkit` peut ensuite être retiré à la prochaine compilation.
+
+| Besoin | Ce qu’il faut dans le lecteur Google | Vérification |
+| --- | --- | --- |
+| Montrer ou cacher | Visibilité liée à la valeur d’un champ local. | Hors ligne, saisir puis effacer la réponse. Le champ et son nom apparaissent puis disparaissent de l’arbre d’accessibilité. |
+| Calculer ou comparer | Expressions entre champs avec conversion et gestion du vide. | Hors ligne, modifier chaque nombre puis vider un champ. Le résultat affiché se recalcule à chaque fois. |
+| Masquer la saisie | Formatage du champ avec valeur brute distincte. | Taper, coller et effacer au milieu. Le format, le curseur et la valeur reçue par le service restent corrects. |
+
+Pistes à vérifier sur Android 11 et API 36, en clair et sombre à 200 %.
+Suivre le catalogue A2UI « Foundation » côté Android et le lecteur Remote
+Compose. Rejouer aussi la publication PG16 avec le même APK.
+[Catalogues A2UI Android](https://developer.android.com/develop/ui/compose/agentic/manage-catalogs) ·
+[Architecture Remote Compose](https://github.com/androidx/androidx/blob/androidx-main/compose/remote/remote-core/doc/REMOTE_COMPOSE_ARCHITECTURE.md).

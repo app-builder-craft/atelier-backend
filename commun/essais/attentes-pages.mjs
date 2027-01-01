@@ -288,4 +288,65 @@ export function attendrePages(fixture) {
     egal(await api.base(), avant, 'image lue sans écriture métier')
   })
 
+  cas('PG16 Négocier DivKit et revenir à A2UI en publiant', async api => {
+    const contrat = JSON.parse(await readFile(new URL('../contrat.json', import.meta.url)))
+    const route = contrat.paths['/pages/{page}']
+    const post = contrat.paths['/pages/{page}/actions']
+    const json = 'application/json'
+    const aDivkit = operation => Object.hasOwn(operation?.responses?.['200']?.content ?? {}, json)
+    egal(aDivkit(route?.get), aDivkit(post?.post), 'même négociation pour la lecture et le geste')
+    const a = await api.entrer(fixture.membre)
+    const repli = await formulaire(api, a)
+    if (!aDivkit(route?.get)) {
+      await api.refus(appel(a, fixture.formulaire, { accept: json }), 406, 'invalide')
+      return
+    }
+    const { temoin } = await import('./divkit/divkit-temoin.mjs')
+    const { verifierDivkit } = await import('./divkit/pages-divkit.mjs')
+    const original = new URL('../pages/candidat.json', import.meta.url)
+    const politiqueOriginale = new URL('../pages/politique.json', import.meta.url)
+    const pages = JSON.parse(await readFile(original))
+    const regles = JSON.parse(await readFile(politiqueOriginale))
+    const besoin = 'montrer-cacher'
+    const nom = fixture.varianteAvecGeste
+    Object.assign(pages[nom], { divkit: temoin(besoin), besoin, raison: 'La précision apparaît pendant la frappe.' })
+    regles[nom].format = 'divkit'
+    const dossier = await mkdtemp(join(dirname(process.env.PAGES_PUBLIEES), 'divkit-'))
+    const candidat = join(dossier, 'candidat.json')
+    const politique = new URL('divkit-politique.json', politiqueOriginale)
+    const publication = process.env.PAGES_PUBLIEES
+    const accept = mediaPage + ', ' + json
+    const carte = r => {
+      // Le contrat prévu accepte encore les services antérieurs à DivKit.
+      egal(r.statut, 200, 'lecture ou geste réussi')
+      egal(r.headers.get('content-type')?.split(';')[0], json, 'média DivKit')
+      const corps = JSON.parse(r.texte)
+      verifierDivkit(corps, fixture.formulaire, regles[nom], besoin, pages[nom].raison)
+      return Object.fromEntries(corps.variables.map(v => [v.name, v.value]))
+    }
+    try {
+      await writeFile(candidat, JSON.stringify(pages))
+      await writeFile(politique, JSON.stringify(regles), { flag: 'wx' })
+      await publier(candidat, publication, politique)
+      const lecture = appel(a, fixture.formulaire, { accept })
+      egal(carte(await api.envoyer(lecture))[fixture.champ], fixture.valeur, 'valeur issue du service')
+      egal(await formulaire(api, a), repli, 'le même chemin reste lisible en A2UI')
+      const exclu = appel(a, fixture.formulaire, { accept: 'application/json;q=0, */*' })
+      egal(await succes(api, exclu, fixture.formulaire, actions()), repli, 'le joker ne demande pas DivKit')
+      await champRefuse(api, agir(a, '', { accept }), '/' + fixture.champ)
+      const ecriture = agir(a, fixture.valeur, { accept })
+      egal(carte(await api.envoyer(ecriture)).etat, fixture.confirmation, 'geste et réponse DivKit')
+      carte(await api.envoyer(ecriture))
+      const base = await api.base()
+      for (const table of fixture.tables) egal(base[table].length, 1, 'une seule écriture dans ' + table)
+      await publier(original, publication, politiqueOriginale)
+      const retour = await succes(api, lecture, fixture.formulaire, actions())
+      egal(valeurs(retour).etat, fixture.confirmation, 'retour A2UI sur le même chemin')
+    } finally {
+      await publier(original, publication, politiqueOriginale)
+      await rm(dossier, { recursive: true, force: true })
+      await rm(politique, { force: true })
+    }
+  })
+
 }

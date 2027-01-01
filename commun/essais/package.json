@@ -2,7 +2,7 @@
   "name": "service-essais-http",
   "private": true,
   "packageManager": "bun@1.5.0",
-  "scripts": { "test": "node --test catalogue-a2ui.test.mjs && node jouer.mjs" },
+  "scripts": { "test": "node --test && node jouer.mjs" },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "ajv": "8.21.0",
