@@ -39,7 +39,7 @@ jobs:
           commun=non
           documents=(':(exclude)*.md' ':(exclude).gitignore')
           services=("${piles[@]/#/:(exclude)exemples/studio/}" "${piles[@]/#/:(exclude)bases/}")
-          if touche . "${documents[@]}" "${services[@]}" || touche commun/attentes/ATTENTES.md exemples/studio/ATTENTES.md exemples/studio/BANC.md; then commun=oui; fi
+          if touche . "${documents[@]}" "${services[@]}" || touche commun/attentes exemples/studio/ATTENTES.md exemples/studio/BANC.md; then commun=oui; fi
           {
             for pile in "${piles[@]}"; do
               if [ -d "exemples/studio/$pile" ] && { [ "$commun" = oui ] || touche "exemples/studio/$pile" "bases/$pile"; }; then
