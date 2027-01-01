@@ -29,7 +29,8 @@ const lignes = texte.split('\n').flatMap(ligne => {
     return [{
       id,
       horsContrat: liee && !prevue ? liee : undefined,
-      aVenir: liee ? prevue?.['x-stability-level'] === 'draft' : cellules.some(c => c.includes('**à venir**')),
+      aVenir: (!liee || prevue !== undefined) &&
+        (prevue?.['x-stability-level'] === 'draft' || cellules.some(c => c.includes('**à venir**'))),
     }]
   }
   if (partie !== 'Exemples' || cellules[0] === 'ID' || cellules.every(c => /^:?-+:?$/.test(c))) return []

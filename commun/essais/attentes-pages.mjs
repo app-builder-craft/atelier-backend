@@ -116,6 +116,34 @@ export function attendrePages(fixture) {
     const a = await api.entrer(fixture.membre)
     await champRefuse(api, agir(a, ''), '/' + fixture.champ)
   })
+  cas('PG17 Expliquer les refus métier et la lecture seule', async api => {
+    const a = await api.entrer(fixture.membre)
+    const autre = await api.entrer(fixture.membreDuMemeClient)
+    await formulaire(api, a)
+    await succes(api, agir(autre, fixture.valeur), fixture.formulaire, actions())
+    const echecs = []
+    for (const [valeur, message] of [
+      [fixture.valeurInconnue, "Ce créneau n'existe pas."],
+      [fixture.valeur, 'Ce créneau est déjà pris.'],
+      [fixture.valeurCommencee, 'Ce créneau a commencé.'],
+    ]) {
+      try {
+        const refus = await api.refus(agir(a, valeur), 422, 'invalide')
+        egal(JSON.parse(refus.texte).errors, { ['/' + fixture.champ]: [message] }, message)
+      } catch (erreur) {
+        echecs.push(valeur + ' · ' + erreur.message)
+      }
+    }
+    await api.refus(appel(a, 'absente', { geste: geste(fixture.valeur) }), 404, 'introuvable')
+    await banc('profil', fixture.membre, fixture.profilLecture)
+    const session = demande('GET', '/sessions', undefined, a)
+    session.headers['user-agent'] = fixture.agent + '/18'
+    const projection = verifier(await api.envoyer(session), session, 200, 'application/json')
+    exige(projection.chemins.includes(fixture.lecturePossible), 'destination annoncée autorisée')
+    const page = await lire(api, a, fixture.formulaire)
+    if (!JSON.stringify(page).includes(fixture.lectureSeule)) echecs.push('possibilités en lecture seule')
+    exige(echecs.length === 0, echecs.join('\n'))
+  })
   cas('PG09 Refuser le mauvais nom, la surface ou le bouton étranger', async api => {
     const a = await api.entrer(fixture.membre)
     for (const [propriete, valeur] of Object.entries({ name: 'inconnue', surfaceId: 'absente', sourceComponentId: 'absent' })) {
