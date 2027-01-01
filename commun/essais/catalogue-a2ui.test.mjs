@@ -36,6 +36,7 @@ for (const essai of cas.images) {
 test('La publication embarque seulement l’image contrôlée et garde l’ancienne en cas de refus', async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'publication-catalogue-'))
   try {
+    await writeFile(join(dossier, 'langues.json'), '["fr"]')
     const candidat = join(dossier, 'candidat.json')
     const politique = join(dossier, 'politique.json')
     const destination = join(dossier, 'publie.json')
@@ -52,15 +53,15 @@ test('La publication embarque seulement l’image contrôlée et garde l’ancie
     const regles = JSON.parse(await readFile(politique, 'utf8'))
     await writeFile(fichier, image(cas.images[0]))
     await writeFile(politique, JSON.stringify({ catalogue: { ...regles.catalogue, donnees: [] } }))
-    await assert.rejects(publier(candidat, destination, politique), /Emplacements de données/)
+    await assert.rejects(publier(candidat, destination, politique, dossier), /Emplacements de données/)
     await writeFile(politique, JSON.stringify(regles))
-    await publier(candidat, destination, politique)
+    await publier(candidat, destination, politique, dossier)
     const publication = await readFile(destination, 'utf8')
     assert.equal(JSON.parse(publication).catalogue.titre, titre)
     assert.equal(JSON.parse(publication).catalogue.images['lucioles.png'], image(cas.images[0]).toString('base64'))
     for (const essai of cas.images.filter(e => !e.accepte)) {
       await writeFile(fichier, image(essai))
-      await assert.rejects(publier(candidat, destination, politique))
+      await assert.rejects(publier(candidat, destination, politique, dossier))
       assert.equal(await readFile(destination, 'utf8'), publication)
     }
   } finally {

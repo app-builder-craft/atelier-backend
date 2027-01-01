@@ -257,10 +257,10 @@ export function attendrePages(fixture) {
         egal(await lire(api, a, fixture.annonce), page, 'dernière bonne page encore servie')
         egal(await api.base(), avant, 'publication sans écriture métier')
       }
-      ecran.messages[1].updateComponents.components[0].text = 'Nouvelle annonce valide'
+      ecran.messages[1].updateComponents.components[0].text = 'Annonce du studio'
       await writeFile(candidat, JSON.stringify(source))
       await publier(candidat, publication, politique)
-      exige(JSON.stringify(await lire(api, a, fixture.annonce)).includes('Nouvelle annonce valide'), 'publication effective')
+      exige(JSON.stringify(await lire(api, a, fixture.annonce)).includes('Annonce du studio'), 'publication effective')
       exige(JSON.stringify(await lire(api, a, fixture.annonce, { version: 17 })).includes(fixture.ancien), 'version ancienne toujours valide')
     } finally {
       await writeFile(candidat, JSON.stringify(originale))

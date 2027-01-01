@@ -41,3 +41,11 @@ Les refus suivent le contrat prévu, ne divulguent aucun secret et laissent les 
 | I02 <!-- contrat: GET /sessions/signal --> | A avec deux sessions et deux flux ouverts | `GET /sessions/signal` → 200 SSE, première trame `relis` vide. `DELETE /sessions` avec le premier jeton → 204. Premier flux → `relis` puis fin. `GET /sessions` conditionnel → 401 pour le premier jeton, 200 pour le second. | Seul le premier jeton est révoqué |
 | I03 <!-- contrat: GET /sessions/signal --> | A avec quatre flux simultanés sur une instance | Cinquième `GET /sessions/signal` avec son autre jeton → 429 avec `Retry-After: 5`. | Aucune écriture |
 | I04 <!-- contrat: GET /sessions/signal --> | A avec une session valide | Garder `GET /sessions/signal` ouvert. Après la première trame `relis`, recevoir un commentaire SSE à 15 s. | Aucune écriture |
+
+## Langue du service
+
+Choisir les langues au briefing. Les déclarer dans `langues.json`, avec `fr` en premier. Ajouter les textes de l’application dans `textes.json`. Chaque clé est le texte français et chaque valeur associe les autres langues à leur traduction.
+
+| ID | Acteur | État initial | Appel exact | Réponse et effet |
+|---|---|---|---|---|
+| LG01 **à venir** | anonyme | base livrée | `GET /sessions` sans langue, puis `en` et `fr` | 401 historique pour les deux premiers. Pour `fr`, en-têtes de langue et même refus. Aucune écriture. |

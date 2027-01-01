@@ -7,7 +7,33 @@ import { budgetPage, octetsImage, verifierPage, verifierPng } from './pages-a2ui
 
 const lire = async fichier => JSON.parse(await readFile(fichier, 'utf8'))
 
-export async function publier(candidat, destination, politique) {
+function localiser(source, traduire) {
+  if (Array.isArray(source)) return source.map(element => localiser(element, traduire))
+  if (!source || typeof source !== 'object') return source
+  return Object.fromEntries(Object.entries(source).map(([cle, valeur]) => {
+    if (['action', 'actions', 'context', 'payload', 'updateDataModel'].includes(cle)) return [cle, valeur]
+    const texte = ['text', 'label', 'description', 'hint_text'].includes(cle) &&
+      typeof valeur === 'string' && valeur.trim() && !valeur.includes('@{')
+    return [cle, texte ? traduire(valeur) : localiser(valeur, traduire)]
+  }))
+}
+
+export async function publier(candidat, destination, politique, racine = fileURLToPath(new URL('..', import.meta.url))) {
+  const langues = await lire(join(racine, 'langues.json')).catch(erreur => {
+    if (erreur.code !== 'ENOENT') throw erreur
+    return ['fr']
+  })
+  if (!Array.isArray(langues) || langues[0] !== 'fr' || new Set(langues).size !== langues.length ||
+      langues.some(langue => typeof langue !== 'string' || !/^[a-z]{1,8}(?:-[a-z0-9]{1,8})*$/.test(langue))) {
+    throw new Error('Manifeste de langues invalide')
+  }
+  const textes = langues.length > 1 ? {
+    ...await lire(join(racine, 'textes.json')),
+    ...await lire(join(racine, 'textes-studio.json')).catch(erreur => {
+      if (erreur.code !== 'ENOENT') throw erreur
+      return {}
+    }),
+  } : {}
   const regles = await lire(politique)
   const dossierImages = join(dirname(politique instanceof URL ? fileURLToPath(politique) : politique), 'images')
   const texte = await readFile(candidat, 'utf8')
@@ -28,14 +54,16 @@ export async function publier(candidat, destination, politique) {
     }
     const { images, utilisees } = verifierPage(messages, surface, actions, regles[nom].menu)
     variantes[nom] = { surface, client, depuis, droit, titre, messages }
+    let verifierDivkit
     if (format === 'divkit') {
       const module = './divkit/pages-divkit.mjs'
-      const { verifierDivkit } = await import(module).catch(erreur => {
+      const kit = await import(module).catch(erreur => {
         if (erreur.code === 'ERR_MODULE_NOT_FOUND' && erreur.url === new URL(module, import.meta.url).href) {
           throw new Error('Kit de publication DivKit absent. Voir attentes/PAGES.md.', { cause: erreur })
         }
         throw erreur
       })
+      verifierDivkit = kit.verifierDivkit
       const carte = verifierDivkit(divkit, surface, regles[nom], besoin, raison)
       for (const url of carte.images) images.add(url)
       if (images.size > 4) throw new Error('Au plus 4 images par variante')
@@ -78,6 +106,22 @@ export async function publier(candidat, destination, politique) {
       noms.some(cle => typeof cle !== 'string' || !Object.hasOwn(valeurs, cle) ||
         ![...utilisees].some(p => p === '/' + cle || p.startsWith('/' + cle + '/'))) ||
       emplacements.some(cle => valeurs[cle] !== '')) throw new Error('Emplacements de données invalides')
+    if (langues.length > 1) variantes[nom].traductions = Object.fromEntries(langues.slice(1).map(langue => {
+      const traduire = source => {
+        const texte = textes[source]?.[langue]
+        if (typeof texte !== 'string' || !texte.trim() || texte.includes('@{')) {
+          throw new Error(`Traduction manquante ou invalide (${langue}) · ${source}`)
+        }
+        return texte
+      }
+      if (titre === undefined || traduire(titre).length > 120) throw new Error('Titre de menu invalide')
+      const messagesLocaux = localiser(messages, traduire)
+      verifierPage(messagesLocaux, surface, actions, regles[nom].menu)
+      if (!divkit) return [langue, { messages: messagesLocaux }]
+      const carte = { ...divkit, states: localiser(divkit.states, traduire) }
+      verifierDivkit(carte, surface, regles[nom], besoin, raison)
+      return [langue, { messages: messagesLocaux, divkit: carte }]
+    }))
   }
   const precedente = await lire(destination).catch(erreur => {
     if (erreur.code !== 'ENOENT') throw erreur

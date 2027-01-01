@@ -70,6 +70,7 @@ for (const [nom, attendu, modifier] of refus) {
 test('Politique et repli A2UI partagent une publication atomique', async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'publication-divkit-'))
   try {
+    await writeFile(join(dossier, 'langues.json'), '["fr"]')
     const candidat = join(dossier, 'candidat.json')
     const politique = join(dossier, 'politique.json')
     const dest = join(dossier, 'publication.json')
@@ -80,16 +81,16 @@ test('Politique et repli A2UI partagent une publication atomique', async () => {
     const regle = { surface, client: 'nord', depuis: 19, droit: true, valeurs: [], actions: {}, menu: ['/studio'] }
     await writeFile(politique, JSON.stringify({ temoin: regle }))
     await writeFile(candidat, JSON.stringify({ temoin: page }))
-    await publier(candidat, dest, politique)
+    await publier(candidat, dest, politique, dossier)
     const avant = await readFile(dest, 'utf8')
     const besoin = 'masque-de-saisie'
     const divkit = temoin(besoin)
     divkit.states[0].div.items.pop()
     await writeFile(politique, JSON.stringify({ temoin: { ...regle, format: 'divkit' } }))
-    await assert.rejects(publier(candidat, dest, politique), /Besoin/)
+    await assert.rejects(publier(candidat, dest, politique, dossier), /Besoin/)
     assert.equal(await readFile(dest, 'utf8'), avant)
     await writeFile(candidat, JSON.stringify({ temoin: { ...page, divkit, besoin, raison } }))
-    await publier(candidat, dest, politique)
+    await publier(candidat, dest, politique, dossier)
     assert.deepEqual(JSON.parse(await readFile(dest, 'utf8')).temoin.messages, messages)
     for (let i = 0; i < 5; i++) {
       divkit.states[0].div.items.push({
@@ -98,10 +99,10 @@ test('Politique et repli A2UI partagent une publication atomique', async () => {
       })
     }
     await writeFile(candidat, JSON.stringify({ temoin: { ...page, divkit, besoin, raison } }))
-    await assert.rejects(publier(candidat, dest, politique), /Au plus 4 images/)
+    await assert.rejects(publier(candidat, dest, politique, dossier), /Au plus 4 images/)
     await writeFile(politique, JSON.stringify({ temoin: regle }))
     await writeFile(candidat, JSON.stringify({ temoin: page }))
-    await publier(candidat, dest, politique)
+    await publier(candidat, dest, politique, dossier)
     assert.equal(await readFile(dest, 'utf8'), avant)
   } finally {
     await rm(dossier, { recursive: true, force: true })

@@ -119,16 +119,26 @@ async function appelDemesure(adresse, { methode, chemin, headers, body }) {
     }
     if (!recue) envoi.end()
     const [r] = await reponse
-    const recus = []
-    for await (const morceau of r) recus.push(morceau)
-    const corps = Buffer.concat(recus)
-    return { statut: r.statusCode, headers: new Headers(r.headers), octets: corps, texte: corps.toString('utf8') }
+    return await recevoir(r)
   } finally {
     envoi.destroy()
   }
 }
 
-async function appel(adresse, { methode, chemin, headers, body }) {
+async function recevoir(reponse) {
+  const morceaux = []
+  for await (const morceau of reponse) morceaux.push(morceau)
+  const octets = Buffer.concat(morceaux)
+  return { statut: reponse.statusCode, headers: new Headers(reponse.headers), octets, texte: octets.toString('utf8') }
+}
+
+async function appel(adresse, { methode, chemin, headers, body, sansLangue }) {
+  if (sansLangue) {
+    const envoi = request(adresse + chemin, { method: methode, headers, signal: AbortSignal.timeout(11000) })
+    envoi.end(body)
+    const [reponse] = await once(envoi, 'response')
+    return recevoir(reponse)
+  }
   // Une connexion coupée a pu emporter la réponse : redemander. Une réponse reçue, elle, fait foi.
   for (let essai = 1; body?.length > 1024 * 1024; essai++) {
     try { return await appelDemesure(adresse, { methode, chemin, headers, body }) } catch (e) {
