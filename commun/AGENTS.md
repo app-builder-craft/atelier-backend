@@ -24,6 +24,7 @@ Pour chaque ajout, ouvre trois PR.
 - Garde le plafond JSON de la pile. Règle la taille des fichiers sur l’opération qui les reçoit, selon le besoin et le profil.
 - **Ne casse pas les téléphones déjà installés.** Quand une application mobile est publiée, son contrat est protégé dans `attentes/en-service/`. Lis [les règles](attentes/COMPATIBILITE-MOBILE.md) avant de changer ou de retirer ce qu'elle utilise.
 - Limite les tentatives de connexion. Les sessions expirent et se révoquent.
+- **Réponds dans la langue de l’écran.** Les langues se confirment au briefing et se déclarent dans `langues.json`, `fr` en premier. `textes.json` donne, pour chaque texte français, sa traduction : titres du menu, raisons d’un refus, textes des pages. Changer le français oblige à revoir la traduction. Le service lit `Accept-Language`. Un droit, un `type`, un chemin ou une donnée ne se traduit jamais. Sans langue, ou avec une langue non déclarée, la réponse reste celle d’avant.
 - Lis [Écrire une opération](.agents/skills/ecrire-operation/SKILL.md).
 
 ## Décrire une page
