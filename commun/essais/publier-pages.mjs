@@ -1,17 +1,21 @@
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { open, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { budgetPage, verifierPage } from './pages-a2ui.mjs'
+import { budgetPage, octetsImage, verifierPage, verifierPng } from './pages-a2ui.mjs'
 
 const lire = async fichier => JSON.parse(await readFile(fichier, 'utf8'))
 
 export async function publier(candidat, destination, politique) {
   const regles = await lire(politique)
+  const dossierImages = join(dirname(politique instanceof URL ? fileURLToPath(politique) : politique), 'images')
   const texte = await readFile(candidat, 'utf8')
   if (Buffer.byteLength(texte) > 8 * budgetPage) throw new Error('Publication trop volumineuse')
   const variantes = JSON.parse(texte)
   if (Object.keys(regles).some(nom => !Object.hasOwn(variantes, nom))) throw new Error('Variante perdue')
   const selections = new Set()
-  for (const [nom, { surface, messages }] of Object.entries(variantes)) {
+  for (const [nom, { surface, messages, titre }] of Object.entries(variantes)) {
     if (!Object.hasOwn(regles, nom) || regles[nom].surface !== surface) throw new Error('Variante inconnue')
     const { client, depuis, droit, actions } = regles[nom]
     if (typeof client !== 'string' || !client || !Number.isInteger(depuis) || depuis < 1 ||
@@ -19,11 +23,41 @@ export async function publier(candidat, destination, politique) {
     const selection = JSON.stringify([client, surface, depuis, droit])
     if (selections.has(selection)) throw new Error('Deux variantes pour la même sélection')
     selections.add(selection)
-    verifierPage(messages, surface, actions)
-    variantes[nom] = { surface, client, depuis, droit, messages }
-    const valeurs = messages[2]?.updateDataModel?.value ?? {}
-    if (Object.keys(valeurs).sort().join(',') !== regles[nom].valeurs.slice().sort().join(',') ||
-      Object.values(valeurs).some(v => v !== '')) throw new Error('Emplacements de données invalides')
+    if (titre !== undefined && (typeof titre !== 'string' || !titre.trim() || titre.length > 120)) {
+      throw new Error('Titre de menu invalide')
+    }
+    const { images, utilisees } = verifierPage(messages, surface, actions, regles[nom].menu)
+    variantes[nom] = { surface, client, depuis, droit, titre, messages }
+    if (images.size) {
+      variantes[nom].images = Object.fromEntries(await Promise.all([...images].map(async url => {
+        const nom = url.split('/').at(-1)
+        const fichier = await open(join(dossierImages, nom), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+        try {
+          const tampon = Buffer.alloc(octetsImage + 1)
+          if (!(await fichier.stat()).isFile()) throw new Error('Fichier image ordinaire attendu')
+          let longueur = 0
+          while (longueur < tampon.length) {
+            const { bytesRead } = await fichier.read(tampon, longueur, tampon.length - longueur, longueur)
+            if (!bytesRead) break
+            longueur += bytesRead
+          }
+          const octets = tampon.subarray(0, longueur)
+          verifierPng(octets)
+          return [nom, octets.toString('base64')]
+        } finally {
+          await fichier.close()
+        }
+      })))
+    }
+    const valeurs = messages.find(m => m.updateDataModel)?.updateDataModel.value ?? {}
+    const emplacements = regles[nom].valeurs
+    const statiques = regles[nom].donnees ?? []
+    if (!Array.isArray(emplacements) || !Array.isArray(statiques)) throw new Error('Politique des données invalide')
+    const noms = [...emplacements, ...statiques]
+    if (new Set(noms).size !== noms.length || Object.keys(valeurs).length !== noms.length ||
+      noms.some(cle => typeof cle !== 'string' || !Object.hasOwn(valeurs, cle) ||
+        ![...utilisees].some(p => p === '/' + cle || p.startsWith('/' + cle + '/'))) ||
+      emplacements.some(cle => valeurs[cle] !== '')) throw new Error('Emplacements de données invalides')
   }
   const precedente = await lire(destination).catch(erreur => {
     if (erreur.code !== 'ENOENT') throw erreur

@@ -28,7 +28,20 @@ git -C "$racine" show "$plan_base" | awk '
 ' - "$plan_studio" > "$plan_studio.tmp"
 mv "$plan_studio.tmp" "$plan_studio"
 if git -C "$racine" cat-file -e "$studio/pages.json" 2>/dev/null; then
-    mkdir "$2/pages"
+    mkdir -p "$2/pages"
     git -C "$racine" show "$studio/pages.json" > "$2/pages/candidat.json"
     git -C "$racine" show "$studio/pages-politique.json" > "$2/pages/politique.json"
+fi
+# Une publication propre à une pile peut illustrer le contrat facultatif des images.
+if [[ -f "$2/pages/avec-images.json" ]]; then
+    for fichier in candidat politique; do
+        jq --slurpfile formes "$2/pages/avec-images.json" --arg fichier "$fichier" \
+            '. + ($formes[0] | map_values(.[$fichier]))' "$2/pages/$fichier.json" > "$2/pages/$fichier.tmp"
+        mv "$2/pages/$fichier.tmp" "$2/pages/$fichier.json"
+    done
+    awk -v images="$2/essais/contrat-images.yaml" '
+        { print }
+        /^paths:$/ { while ((getline ligne < images) > 0) print ligne; close(images) }
+    ' "$plan_studio" > "$plan_studio.tmp"
+    mv "$plan_studio.tmp" "$plan_studio"
 fi
