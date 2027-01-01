@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Service Axum",
-    "description": "Sessions locales avec PostgreSQL.",
+    "description": "Sessions locales avec PostgreSQL. Accept-Language choisit la langue des textes (français par défaut).",
     "version": "0.1.0"
   },
   "servers": [

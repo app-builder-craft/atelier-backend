@@ -26,7 +26,7 @@ internal static class Api
             return Refus.Resultat(refus!);
         var connexion = await sessions.Entrer(entree, duree.Secondes, ct, contexte.Request.Headers.UserAgent.ToString());
         if (connexion.Session is { } session)
-            return TypedResults.Ok(session);
+            return TypedResults.Ok(session with { Menu = Langues.Menu(contexte, session.Menu) });
         if (connexion.RetryAfter is { } delai)
         {
             contexte.Response.Headers.RetryAfter = delai.ToString(CultureInfo.InvariantCulture);

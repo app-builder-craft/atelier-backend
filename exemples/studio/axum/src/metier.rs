@@ -16,6 +16,7 @@ use crate::{
     probleme::Motif,
 };
 
+pub const TEXTES: &str = include_str!("../textes-studio.json");
 pub const NOM: &str = "Studio des lucioles";
 pub const DESCRIPTION: &str = "Service fictif de créneaux de 30 minutes. Les débuts sont en UTC (Z). Les paramètres de requête sont ignorés. Les corps JSON de requête sont fermés. Les listes et en-têtes préservent l’identité du titulaire et la confidentialité des données des autres clients.";
 pub const ADRESSE: &str = "https://studio-lucioles.example";

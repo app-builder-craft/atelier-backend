@@ -2,6 +2,7 @@ pub mod banc;
 pub mod base;
 pub mod http;
 mod instantane;
+mod langues;
 mod metier;
 pub mod modeles;
 mod mots_de_passe;
@@ -60,6 +61,7 @@ async fn servir(duree_session: i32) -> Result<(), base::Erreur> {
     if duree_session <= 0 {
         return Err("La durée de session doit être strictement positive.".into());
     }
+    langues::charger()?;
     let factice = mots_de_passe::hacher(String::new()).await?;
     let base = base::connecter().await?;
     base::migrer(&base).await?;

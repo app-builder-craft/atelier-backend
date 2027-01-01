@@ -183,7 +183,7 @@ func lireProjection(ctx context.Context, base lecteur, identifiant string) (Proj
 				actions = append(actions, action)
 			}
 		}
-		session.Menu = append(session.Menu, EntreeMenu{rubrique.titre, rubrique.chemin, actions})
+		session.Menu = append(session.Menu, EntreeMenu{traduire(ctx, rubrique.titre), rubrique.chemin, actions})
 		session.Chemins = append(session.Chemins, rubrique.chemin)
 	}
 	if projet.menuDecrit != nil {
@@ -193,6 +193,7 @@ func lireProjection(ctx context.Context, base lecteur, identifiant string) (Proj
 		}
 		agent, _ := ctx.Value(cleAgent{}).(string)
 		for _, page := range projet.menuDecrit(agent, client, droits) {
+			page.Titre = traduire(ctx, page.Titre)
 			session.Menu = append(session.Menu, page)
 			session.Chemins = append(session.Chemins, page.Chemin)
 		}

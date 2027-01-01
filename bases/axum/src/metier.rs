@@ -8,6 +8,7 @@ use crate::{
     probleme::Motif,
 };
 
+pub const TEXTES: &str = r#"{}"#;
 pub const NOM: &str = "Service Axum";
 pub const DESCRIPTION: &str = "Sessions locales avec PostgreSQL.";
 pub const ADRESSE: &str = "http://127.0.0.1:8220";

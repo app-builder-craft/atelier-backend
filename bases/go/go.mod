@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/jackc/pgx/v5 v5.14.1
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -17,7 +18,6 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261221175618-fabedb13fb02 // indirect
-	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 	golang.org/x/vuln v1.11.0 // indirect
 	honnef.co/go/tools v0.8.2 // indirect

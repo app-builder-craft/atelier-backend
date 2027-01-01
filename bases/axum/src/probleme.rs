@@ -95,6 +95,23 @@ impl utoipa::PartialSchema for UriMotif {
     }
 }
 
+pub fn titres() -> impl Iterator<Item = &'static str> {
+    [
+        &IDENTIFICATION,
+        &INVALIDE,
+        &INTERDIT,
+        &INTROUVABLE,
+        &LIMITE,
+        &FLUX,
+        &SIGNAL,
+        &INTERNE,
+    ]
+    .into_iter()
+    .chain(crate::metier::MOTIFS.iter().copied())
+    .map(|motif| motif.titre)
+    .chain(["Méthode non autorisée", "Corps trop volumineux"])
+}
+
 impl IntoResponse for Refus {
     fn into_response(self) -> Response {
         let motif = match self {
@@ -136,6 +153,9 @@ impl IntoResponse for Refus {
             )
                 .into_response()
         };
+        reponse
+            .extensions_mut()
+            .insert(crate::langues::MotifLocal(motif, title));
         let entetes = reponse.headers_mut();
         entetes.insert(
             header::CONTENT_TYPE,

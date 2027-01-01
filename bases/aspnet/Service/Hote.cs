@@ -116,6 +116,8 @@ internal static class Hote
         builder.Services.AddOpenApi(options => Contrat.Configurer(options, service));
 
         var app = builder.Build();
+        Langues langues = null!;
+        app.Use((ctx, suite) => langues.Traiter(ctx, suite));
         app.UseExceptionHandler(erreur => erreur.Run(contexte => Refus.Ecrire(contexte,
             contexte.Features.Get<IExceptionHandlerFeature>()?.Error is BadHttpRequestException refusee
                 ? Refus.PourStatut(refusee.StatusCode) : Refus.Interne)));
@@ -125,6 +127,11 @@ internal static class Hote
         Api.Routes(app);
         Instantane.Routes(app);
         routes?.Invoke(app);
+        var motifs = ((IEndpointRouteBuilder)app).DataSources.SelectMany(donnees => donnees.Endpoints)
+            .SelectMany(endpoint => endpoint.Metadata.GetOrderedMetadata<Refus.Motif>());
+        langues = new Langues(Refus.Documentes.Concat(motifs)
+            .Concat(new[] { Refus.Methode, Refus.Volumineux, Refus.Format, Signaux.TropDeFlux, Signaux.Indisponible })
+            .Select(motif => motif.Titre).Concat((menu ?? []).Select(page => page.Titre)));
         return app;
     }
 }

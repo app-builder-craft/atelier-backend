@@ -32,6 +32,10 @@ type variantePage struct {
 	Messages                       documentPage
 	Divkit                         *carteDivkit
 	Images                         map[string][]byte
+	Traductions                    map[string]struct {
+		Messages documentPage
+		Divkit   *carteDivkit
+	}
 }
 
 func (v variantePage) geste() bool { return v.Surface == "reservation" && v.Droit }
@@ -218,8 +222,11 @@ type erreurGeste struct {
 	Champs map[string]messagesChamp `json:"errors" required:"true" nullable:"false"`
 }
 
-func invaliderGeste(pointeur, message string) erreurGeste {
-	return erreurGeste{invalide.probleme(422), map[string]messagesChamp{pointeur: {message}}}
+func invaliderGeste(ctx context.Context, pointeur, message string) erreurGeste {
+	entetesLangue(ctx.Value(entetesPage{}).(huma.Context), "422")
+	probleme := invalide.probleme(422)
+	probleme.Titre = traduire(ctx, probleme.Titre)
+	return erreurGeste{probleme, map[string]messagesChamp{pointeur: {traduire(ctx, message)}}}
 }
 
 func (s studio) ouvrirPage(ctx context.Context, nom string, geste bool) (variantePage, string, error) {
@@ -245,6 +252,13 @@ func (s studio) ouvrirPage(ctx context.Context, nom string, geste bool) (variant
 }
 
 func (s studio) afficherPage(ctx context.Context, page variantePage, media string, confirmation *Reservation) (*huma.StreamResponse, error) {
+	if langue := langueDe(ctx); langue != "" && langue != "fr" {
+		locale, ok := page.Traductions[langue]
+		if !ok {
+			return nil, refus(formatPage)
+		}
+		page.Messages, page.Divkit = locale.Messages, locale.Divkit
+	}
 	if page.geste() {
 		if confirmation == nil {
 			creneaux, err := s.lister(ctx, personneConnectee(ctx))
@@ -262,10 +276,10 @@ func (s studio) afficherPage(ctx context.Context, page variantePage, media strin
 				case "creneau":
 					page.Divkit.Variables[i].Value = confirmation.Reference
 				case "etat":
-					page.Divkit.Variables[i].Value = confirmation.Etat
+					page.Divkit.Variables[i].Value = traduire(ctx, confirmation.Etat)
 				}
 			}
-		} else if err := completerA2ui(page.Messages, confirmation); err != nil {
+		} else if err := completerA2ui(page.Messages, &Reservation{confirmation.Reference, traduire(ctx, confirmation.Etat)}); err != nil {
 			return nil, refus(err)
 		}
 	}
@@ -273,6 +287,7 @@ func (s studio) afficherPage(ctx context.Context, page variantePage, media strin
 		ctx.SetHeader("Content-Type", media)
 		ctx.SetHeader("Cache-Control", "private, no-store")
 		ctx.SetHeader("Vary", "Accept, User-Agent")
+		entetesLangue(ctx, "200")
 		ctx.SetStatus(200)
 		if media == mediaDivkit {
 			_ = json.NewEncoder(ctx.BodyWriter()).Encode(page.Divkit)
@@ -400,16 +415,16 @@ func (s studio) pages(api huma.API) {
 		}
 		creneau, pointeur := lireGeste(registre, in.RawBody)
 		if pointeur != "" {
-			return nil, invaliderGeste(pointeur, "Valeur non valide.")
+			return nil, invaliderGeste(ctx, pointeur, "Valeur non valide.")
 		}
 		switch err := s.reserver(ctx, personneConnectee(ctx), creneau); err {
 		case nil:
 		case introuvable:
-			return nil, invaliderGeste("/creneau", "Ce créneau n'existe pas.")
+			return nil, invaliderGeste(ctx, "/creneau", "Ce créneau n'existe pas.")
 		case creneauOccupe:
-			return nil, invaliderGeste("/creneau", "Ce créneau est déjà pris.")
+			return nil, invaliderGeste(ctx, "/creneau", "Ce créneau est déjà pris.")
 		case commence:
-			return nil, invaliderGeste("/creneau", "Ce créneau a commencé.")
+			return nil, invaliderGeste(ctx, "/creneau", "Ce créneau a commencé.")
 		default:
 			return nil, refus(err)
 		}

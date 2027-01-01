@@ -62,7 +62,11 @@ func (s service) inscrireRelecture(api huma.API) {
 		if err != nil {
 			return nil, refus(err)
 		}
-		etiquette := fmt.Sprintf(`W/"%x"`, empreinte(string(octets)))
+		source := string(octets)
+		if langue := langueDe(ctx); langue != "" && langue != "fr" {
+			source = langue + "\x00" + source
+		}
+		etiquette := fmt.Sprintf(`W/"%x"`, empreinte(source))
 		statut := http.StatusOK
 		if correspond(in.Validateurs, etiquette) {
 			statut = http.StatusNotModified

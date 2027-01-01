@@ -66,7 +66,8 @@ func configurationContrat() huma.Config {
 	cfg.OpenAPIPath, cfg.DocsPath, cfg.SchemasPath = "", "", ""
 	cfg.CreateHooks = nil
 	cfg.OpenAPI.OpenAPI = "3.1.1"
-	cfg.Info.Description = projet.description
+	cfg.Info.Description = strings.TrimSpace(projet.description + " Accept-Language choisit la langue des textes (français par défaut).")
+	cfg.Transformers = []huma.Transformer{localiserReponse}
 	cfg.Servers = []*huma.Server{&projet.serveur}
 	format := huma.DefaultJSONFormat
 	format.Unmarshal = decoderCorps
