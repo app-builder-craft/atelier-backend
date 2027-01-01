@@ -33,7 +33,7 @@ internal static class Pages
         route.Produces<Dictionary<string, object>[]>(200, Media)
             .DecrireRefus(Refus.Identification, Refus.Interdit, Refus.Introuvable, Format, Refus.Interne);
 
-    private sealed record Variante(string Surface, string Client, int Depuis, bool Droit, JsonArray Messages)
+    private sealed record Variante(string Surface, string Client, int Depuis, bool Droit, JsonArray Messages, string? Titre)
     {
         public bool Geste => Surface == "reservation" && Droit;
     }
@@ -73,7 +73,7 @@ internal static class Pages
         var pages = Publiees();
         foreach (var nom in pages.Select(v => v.Surface).Distinct().Order(StringComparer.Ordinal))
             if (Choisir(pages, nom, client, version, droit).Page is { } page)
-                yield return new(nom, "/" + nom, page.Geste ? [Studio.Reserver.Action] : []);
+                yield return new(page.Titre ?? nom, "/" + nom, page.Geste ? [Studio.Reserver.Action] : []);
     }
 
     private static bool Accepte(HttpRequest requete)
@@ -163,8 +163,16 @@ internal static class Pages
         TypedResults.Problem(title: Refus.Invalide.Titre, statusCode: 422, type: Refus.Invalide.Code,
             extensions: new Dictionary<string, object?> { ["errors"] = new Dictionary<string, string[]> { [pointeur] = ["Valeur non valide."] } });
 
-    private static void Valeurs(JsonArray page, string creneau, string etat) =>
-        page[2]!["updateDataModel"]!["value"] = new JsonObject { ["creneau"] = creneau, ["etat"] = etat };
+    private static void Valeurs(JsonArray page, string creneau, string etat)
+    {
+        foreach (var message in page)
+            if (message?["updateDataModel"]?["value"] is JsonObject valeurs)
+            {
+                valeurs["creneau"] = creneau;
+                valeurs["etat"] = etat;
+                return;
+            }
+    }
 
     private static IResult Repondre(HttpContext ctx, JsonArray document)
     {

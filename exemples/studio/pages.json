@@ -22,7 +22,8 @@
           ]
         }
       }
-    ]
+    ],
+    "titre": "Annonce du studio"
   },
   "annonce-18": {
     "surface": "annonce",
@@ -47,7 +48,8 @@
           ]
         }
       }
-    ]
+    ],
+    "titre": "Annonce du studio"
   },
   "ardoise-18": {
     "surface": "ardoise",
@@ -72,7 +74,8 @@
           ]
         }
       }
-    ]
+    ],
+    "titre": "Ardoise du studio"
   },
   "reservation-lecture-18": {
     "surface": "reservation",
@@ -97,7 +100,8 @@
           ]
         }
       }
-    ]
+    ],
+    "titre": "Réserver un créneau"
   },
   "reservation-18": {
     "surface": "reservation",
@@ -173,6 +177,7 @@
           }
         }
       }
-    ]
+    ],
+    "titre": "Réserver un créneau"
   }
 }

@@ -31,6 +31,7 @@ const FORMAT_CORPS: &Motif = &Motif::new("invalide", 415, "Type de contenu non p
 #[derive(Deserialize)]
 struct Variante {
     surface: String,
+    titre: Option<String>,
     client: String,
     depuis: i32,
     droit: bool,
@@ -110,7 +111,7 @@ pub async fn menu_decrit(
         .into_iter()
         .filter_map(|nom| variante(&pages, nom, client, version, droit).ok())
         .map(|page| EntreeMenu {
-            titre: page.surface.clone(),
+            titre: page.titre.clone().unwrap_or_else(|| page.surface.clone()),
             chemin: format!("/{}", page.surface),
             actions: if page.geste() {
                 vec![RESERVER.action.into()]
@@ -209,7 +210,7 @@ async fn lire(
             || json!({"creneau": "", "etat": "Aucun créneau"}),
             |c| json!({"creneau": c.creneau, "etat": c.etat}),
         );
-        document[2]["updateDataModel"]["value"] = valeurs;
+        valeurs_page(&mut document, valeurs);
     }
     Ok(repondre(document))
 }
@@ -300,9 +301,23 @@ async fn agir(
         Err(Refus::Invalide) => return Ok(invalider("/creneau")),
         autre => autre?,
     };
-    document[2]["updateDataModel"]["value"] =
-        json!({"creneau": confirmation.creneau, "etat": confirmation.etat});
+    valeurs_page(
+        &mut document,
+        json!({"creneau": confirmation.creneau, "etat": confirmation.etat}),
+    );
     Ok(repondre(document))
+}
+
+fn valeurs_page(document: &mut [Value], valeurs: Value) {
+    if let Some(modele) = document.iter_mut().find_map(|message| {
+        message
+            .get_mut("updateDataModel")?
+            .get_mut("value")?
+            .as_object_mut()
+    }) && let Some(valeurs) = valeurs.as_object()
+    {
+        modele.extend(valeurs.clone());
+    }
 }
 
 fn demande(octets: &[u8], page: &str) -> Result<Demande, &'static str> {
