@@ -632,16 +632,6 @@
               }
             }
           },
-          "409": {
-            "description": "Créneau commencé (urn:studio:commence) / Créneau occupé (urn:studio:occupe)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "413": {
             "description": "Demande trop volumineuse (urn:studio:invalide)",
             "content": {
