@@ -18,7 +18,7 @@ gh() { case "$*" in *files*) cat "$travail/pr.json" ;; *trees*) cat "$travail/ar
 export -f gh; export travail
 SERVICE=.; export SERVICE
 garde() { # libellé, attendu, fichiers séparés par des espaces, [mode d'un fichier], [ligne retirée d'ATTENTES]
-  jq -n --arg f "$3" --arg r "${5:-}" --arg statut "${STATUT:-modified}" '[$f | split(" ")[] | {filename: ., status: $statut, patch: (if endswith("ATTENTES.md") then $r else "" end)}]' > "$travail/pr.json"
+  jq -n --arg f "$3" --arg r "${5:-}" --arg statut "${STATUT:-modified}" '[$f | split(" ")[] | {filename: ., status: $statut, patch: (if test("ATTENTES|attentes/") then $r else "" end)}]' > "$travail/pr.json"
   # Par défaut, chaque fichier de la PR existe dans son arbre.
   jq --arg m "${4:-100644}" --arg retire "${RETIRE:-aucun}" '{truncated: false, tree: [.[] | select(.filename | contains("/\($retire)/") | not) | {path: .filename, mode: $m}]}' "$travail/pr.json" > "$travail/arbre-gh.json"
   local n; n=$(jq length "$travail/pr.json")
@@ -43,6 +43,8 @@ TETE_LUE=d garde 'une PR changée pendant le contrôle' refuse "$S/go/api.go"
 RETIRE=go garde 'un service entièrement retiré avec sa déclaration' accepte "$S/go/api.go .github/workflows/verify.yml"
 garde 'une attente retirée est annoncée' accepte "$S/ATTENTES.md" 100644 '-| R01 | nina | nord |'
 juger 'garde · le nom de l’attente retirée' 1 "$(grep -c 'Attentes retirées.*R01' "$travail/garde.log" || true)"
+garde 'une règle de page retirée est annoncée' accepte 'commun/attentes/PAGES.md' 100644 '-| PG17 | refus |'
+juger 'garde · le nom de la règle de page retirée' 1 "$(grep -c 'Attentes retirées.*PG17' "$travail/garde.log" || true)"
 jq -n '[{filename: "exemples/studio/essais/a\n::warning::faux\tb.mjs"}, {filename: "exemples/studio/go/a"}]' > "$travail/pr.json"
 jq -n '{truncated: false, tree: [{path: "exemples/studio/go/a", mode: "100644"}]}' > "$travail/arbre-gh.json"
 (cd "$travail" && DEPOT=a/b NUMERO=1 NOMBRE=2 SOURCE=a/b TETE=c bash "${SCRIPT_GARDE:-garde.sh}" > garde.log 2>&1) && obtenu=accepte || obtenu=refuse
@@ -104,6 +106,7 @@ portee() { # libellé, attendu, fichiers changés
 portee 'Go seul' 'piles=["go"]' "$S/go/a"
 portee 'documentation seule' 'piles=[]' 'AGENTS.md profils/go.md'
 portee 'attentes' 'piles=["go","axum"]' "$S/ATTENTES.md"
+portee 'règles des pages seules' 'piles=["go","axum"]' 'commun/attentes/PAGES.md'
 portee 'essais, nom accentué' 'piles=["go","axum"]' "$S/essais/résumé.mjs"
 portee 'contrôles' 'piles=["go","axum"]' '.github/a'
 portee 'service déclaré ajouté' 'piles=["aspnet"]' "$S/aspnet/a"

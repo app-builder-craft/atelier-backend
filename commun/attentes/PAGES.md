@@ -30,7 +30,7 @@ Quand une valeur du geste est refusée par le métier, la réponse est 422 avec 
 | PG14 <!-- contrat: POST /pages/{page}/actions --> | Accepter un corps de geste jusqu’à 16 Kio et refuser le premier octet de trop. | Une réservation pour le seul geste admis |
 | PG15 <!-- contrat: GET /pages/images/{image} --> | Servir le PNG de la variante illustrée au client permis, refuser le jeton absent et cacher l’image aux autres clients et anciennes versions. | Aucun |
 | PG16 <!-- contrat: GET /pages/{page} --> | Si le GET et le POST déclarent DivKit, publier et revenir à A2UI sur le même chemin. | Une réservation et sa trace |
-| PG17 <!-- contrat: POST /pages/{page}/actions --> | **à venir** · Un geste avec une valeur inconnue, déjà prise ou dont le créneau a commencé reçoit 422 avec le pointeur et la raison. Après retrait du droit, la page dit ce qui reste possible. | Aucun pour les refus |
+| PG17 <!-- contrat: POST /pages/{page}/actions --> | Un geste avec une valeur inconnue, déjà prise ou dont le créneau a commencé reçoit 422 avec le pointeur et la raison. Après retrait du droit, la page dit ce qui reste possible. | Aucun pour les refus |
 
 ## Publier un écran Basic
 
