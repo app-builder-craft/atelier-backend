@@ -16,7 +16,7 @@ use utoipa_axum::{
     routes,
 };
 
-use super::{RESERVER, modeles::Demande, reservations};
+use super::{COMMENCE, OCCUPE, RESERVER, modeles::Demande, reservations};
 use crate::{
     base::Identite,
     http::{Acces, Path, Service},
@@ -277,7 +277,6 @@ struct ProblemeGeste {
         (status = 403, body = Probleme, content_type = "application/problem+json"),
         (status = 404, body = Probleme, content_type = "application/problem+json"),
         (status = 406, body = Probleme, content_type = "application/problem+json"),
-        (status = 409, body = Probleme, content_type = "application/problem+json"),
         (status = 413, body = Probleme, content_type = "application/problem+json"),
         (status = 415, body = Probleme, content_type = "application/problem+json"),
         (status = 422, body = ProblemeGeste, content_type = "application/problem+json"),
@@ -309,11 +308,18 @@ async fn agir(
     })?;
     let demande = match demande(&octets, &page) {
         Ok(demande) => demande,
-        Err(pointeur) => return Ok(invalider(pointeur)),
+        Err(pointeur) => return Ok(invalider(pointeur, "Valeur non valide.")),
     };
     let confirmation = match reservations::reserver_en_session(&service.base, acces, demande).await
     {
-        Err(Refus::Invalide) => return Ok(invalider("/creneau")),
+        Err(Refus::Invalide) => return Ok(invalider("/creneau", "Valeur non valide.")),
+        Err(Refus::Introuvable) => return Ok(invalider("/creneau", "Ce créneau n'existe pas.")),
+        Err(Refus::Metier(motif)) if motif == OCCUPE => {
+            return Ok(invalider("/creneau", "Ce créneau est déjà pris."));
+        }
+        Err(Refus::Metier(motif)) if motif == COMMENCE => {
+            return Ok(invalider("/creneau", "Ce créneau a commencé."));
+        }
         autre => autre?,
     };
     valeurs_page(
@@ -375,13 +381,13 @@ fn demande(octets: &[u8], page: &str) -> Result<Demande, &'static str> {
     Ok(demande)
 }
 
-fn invalider(pointeur: &str) -> Response {
+fn invalider(pointeur: &str, message: &str) -> Response {
     (
         StatusCode::UNPROCESSABLE_ENTITY,
         [(header::CONTENT_TYPE, "application/problem+json")],
         Json(json!({
             "type": format!("{}:invalide", super::PREFIXE), "title": "Demande invalide", "status": 422,
-            "errors": {pointeur: ["Valeur non valide."]}
+            "errors": {pointeur: [message]}
         })),
     ).into_response()
 }

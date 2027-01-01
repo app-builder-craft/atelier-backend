@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image/png"
 	"mime"
+	"net/http"
 	"os"
 	"reflect"
 	"regexp"
@@ -66,15 +67,17 @@ func versionMobile(agent string) int64 {
 	return version
 }
 
+var pageIntrouvable = motif{"introuvable", "Page introuvable", http.StatusNotFound, "Page absente ou hors client"}
+
 func variante(pages map[string]variantePage, nom, client string, version int64, droit bool) (variantePage, error) {
 	var choix variantePage
-	err := error(introuvable)
+	err := error(pageIntrouvable)
 	for _, page := range pages {
 		if page.Surface != nom || page.Client != client {
 			continue
 		}
 		if page.Droit && !droit {
-			if err == introuvable {
+			if err == pageIntrouvable {
 				err = interdit
 			}
 			continue
@@ -215,8 +218,8 @@ type erreurGeste struct {
 	Champs map[string]messagesChamp `json:"errors" required:"true" nullable:"false"`
 }
 
-func invaliderGeste(pointeur string) erreurGeste {
-	return erreurGeste{invalide.probleme(422), map[string]messagesChamp{pointeur: {"Valeur non valide."}}}
+func invaliderGeste(pointeur, message string) erreurGeste {
+	return erreurGeste{invalide.probleme(422), map[string]messagesChamp{pointeur: {message}}}
 }
 
 func (s studio) ouvrirPage(ctx context.Context, nom string, geste bool) (variantePage, string, error) {
@@ -382,7 +385,6 @@ func (s studio) pages(api huma.API) {
 	})
 	op := intro("agir-page", "/pages/{page}/actions", "POST")
 	op.MaxBodyBytes = 16 * 1024
-	op.Errors = append(op.Errors, 409)
 	op.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{mediaPage: {}}}
 	huma.Register(api, op, func(ctx context.Context, in *struct {
 		Page    string `path:"page"`
@@ -398,9 +400,17 @@ func (s studio) pages(api huma.API) {
 		}
 		creneau, pointeur := lireGeste(registre, in.RawBody)
 		if pointeur != "" {
-			return nil, invaliderGeste(pointeur)
+			return nil, invaliderGeste(pointeur, "Valeur non valide.")
 		}
-		if err := s.reserver(ctx, personneConnectee(ctx), creneau); err != nil {
+		switch err := s.reserver(ctx, personneConnectee(ctx), creneau); err {
+		case nil:
+		case introuvable:
+			return nil, invaliderGeste("/creneau", "Ce créneau n'existe pas.")
+		case creneauOccupe:
+			return nil, invaliderGeste("/creneau", "Ce créneau est déjà pris.")
+		case commence:
+			return nil, invaliderGeste("/creneau", "Ce créneau a commencé.")
+		default:
 			return nil, refus(err)
 		}
 		return s.afficherPage(ctx, page, representation, &Reservation{creneau, aMoi})

@@ -21,7 +21,7 @@ internal static class Pages
         Decrire(app.MapGet("/pages/{page}", Lire).WithName("lire-page"));
         Decrire(app.MapPost("/pages/{page}/actions", Agir).WithName("agir-page"))
             .DecrireCorps<GestePage>(Media)
-            .DecrireRefus(Refus.Illisible, Studio.Commence, Studio.Occupe, Refus.Volumineux, Refus.Format, Refus.Invalide)
+            .DecrireRefus(Refus.Illisible, Refus.Volumineux, Refus.Format, Refus.Invalide)
             .AddOpenApiOperationTransformer(async (operation, contexte, ct) =>
             {
                 var schema = await contexte.GetOrCreateSchemaAsync(typeof(ProblemeGeste), cancellationToken: ct);
@@ -172,14 +172,22 @@ internal static class Pages
             return Invalider("/creneau");
         var refus = await new Operations(source).Reserver(ctx.Features.Get<Identite>()!, demande.Creneau, ct);
         if (refus is not null)
+        {
+            if (refus == Studio.Introuvable)
+                return Invalider("/creneau", "Ce créneau n'existe pas.");
+            if (refus == Studio.Occupe)
+                return Invalider("/creneau", "Ce créneau est déjà pris.");
+            if (refus == Studio.Commence)
+                return Invalider("/creneau", "Ce créneau a commencé.");
             return Refus.Resultat(refus);
+        }
         Valeurs(document, demande.Creneau, "réservé par moi");
         return Repondre(ctx, document, representation);
     }
 
-    private static IResult Invalider(string pointeur) =>
+    private static IResult Invalider(string pointeur, string message = "Valeur non valide.") =>
         TypedResults.Problem(title: Refus.Invalide.Titre, statusCode: 422, type: Refus.Invalide.Code,
-            extensions: new Dictionary<string, object?> { ["errors"] = new Dictionary<string, string[]> { [pointeur] = ["Valeur non valide."] } });
+            extensions: new Dictionary<string, object?> { ["errors"] = new Dictionary<string, string[]> { [pointeur] = [message] } });
 
     private static void Valeurs(JsonNode page, string creneau, string etat)
     {
