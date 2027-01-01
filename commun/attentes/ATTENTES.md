@@ -48,4 +48,4 @@ Choisir les langues au briefing. Les déclarer dans `langues.json`, avec `fr` en
 
 | ID | Acteur | État initial | Appel exact | Réponse et effet |
 |---|---|---|---|---|
-| LG01 **à venir** | anonyme | base livrée | `GET /sessions` sans langue, puis `en` et `fr` | 401 historique pour les deux premiers. Pour `fr`, en-têtes de langue et même refus. Aucune écriture. |
+| LG01 | anonyme | base livrée | `GET /sessions` sans langue, puis `en` et `fr` | 401 historique pour les deux premiers. Pour `fr`, en-têtes de langue et même refus. Aucune écriture. |
